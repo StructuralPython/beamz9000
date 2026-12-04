@@ -241,7 +241,7 @@ RESULT_UNIT_KEYS = {"force": "force", "deflection": "length", "force_distance": 
 _DEFAULT_RESULT_UNITS = {
     "force": "kN", "moment": "kN·m", "length": "mm", "rotation": "rad", "pressure": "kPa", "line_load": "kN/m",
 }
-IMPERIAL_LENGTHS = {"in", "ft"}
+_IMPERIAL_LENGTHS = {"in", "ft"}
 
 
 def unit_of(value: Any) -> str | None:
@@ -279,7 +279,7 @@ def result_units(values: dict[str, list[Any]]) -> dict[str, str]:
     if force:
         chosen["force"] = force
     lengths = [unit_of(v) for v in values.get("length", [])]
-    imperial = any(u in IMPERIAL_LENGTHS for u in lengths)
+    imperial = any(u in _IMPERIAL_LENGTHS for u in lengths)
     moment = _first_unit(values.get("moment", []), RESULT_UNITS["moment"])
     if moment is None:
         candidate = f"{chosen['force']}·{'ft' if imperial else 'm'}"
@@ -301,13 +301,17 @@ def result_units(values: dict[str, list[Any]]) -> dict[str, str]:
     return chosen
 
 
-def apply_result_units(chosen: dict[str, str], overrides: dict[str, str], imperial: bool) -> dict[str, str]:
+# The length that goes with a force when `force_distance` is left out.
+IMPERIAL_FORCES = {"lb", "lbf", "kip"}
+
+
+def apply_result_units(chosen: dict[str, str], overrides: dict[str, str]) -> dict[str, str]:
     """
     Returns 'chosen' (from result_units) with a beam's `results: units`
     applied: `force`, `deflection`, and `force_distance`, the length in moment
     and pressure units. With `force` or `force_distance` given, moments,
     pressures and line loads are made from the two; a missing force_distance
-    is m (ft for an imperial beam).
+    follows the force: ft for lb or kip, m for N, kN or MN.
     """
     out = dict(chosen)
     if "force" in overrides:
@@ -315,7 +319,7 @@ def apply_result_units(chosen: dict[str, str], overrides: dict[str, str], imperi
     if "deflection" in overrides:
         out["length"] = overrides["deflection"]
     if "force" in overrides or "force_distance" in overrides:
-        distance = overrides.get("force_distance", "ft" if imperial else "m")
+        distance = overrides.get("force_distance", "ft" if out["force"] in IMPERIAL_FORCES else "m")
         out.update(derived_units(out["force"], distance))
     return out
 

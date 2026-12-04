@@ -284,8 +284,7 @@ def _result_units(beam: Beam) -> Optional[dict[str, str]]:
     chosen = units.result_units(values)
     if not beam.results.units:
         return chosen
-    imperial = any(units.unit_of(s) in units.IMPERIAL_LENGTHS for s in beam.spans)
-    return units.apply_result_units(chosen, beam.results.units, imperial)
+    return units.apply_result_units(chosen, beam.results.units)
 
 
 def _fmt(value: float, kind: str, shown: Optional[dict[str, str]], signed: bool = True) -> str:

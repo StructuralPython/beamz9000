@@ -185,7 +185,8 @@ length in force ÷ force_distance (kN/m).
 
 Each key is optional. With `force` or `force_distance`, moments and pressures
 always follow the two: a missing `force` is the one the scheme uses, and a
-missing `force_distance` is m (ft for spans in feet or inches). Rotations stay
+missing `force_distance` follows the force: ft for `lb`, `lbf` or `kip`, m for
+`N`, `kN` or `MN`. Rotations stay
 in radians, and the `x` positions in the {ref}`results variable
 <ymprint-results>` follow the span unit. A beam in plain numbers takes no
 `units`: its results are in its own units.

@@ -56,13 +56,30 @@ def test_moment_and_pressure_come_from_force_and_distance(force, length, moment,
     assert units.RESULT_UNITS["line_load"][line_load] == pytest.approx(f / l)
 
 
-def test_a_missing_force_distance_is_m_or_ft_for_an_imperial_beam():
+@pytest.mark.parametrize("force, moment, pressure", [
+    ("kip", "kip·ft", "ksf"), ("lb", "lb·ft", "psf"), ("lbf", "lbf·ft", "lbf/ft²"),
+    ("kN", "kN·m", "kPa"), ("N", "N·m", "Pa"), ("MN", "MN·m", "MPa"),
+])
+def test_a_missing_force_distance_follows_the_force(force, moment, pressure):
     chosen = {"force": "kN", "moment": "kN·m", "length": "mm", "pressure": "kPa", "line_load": "kN/m"}
-    assert units.apply_result_units(chosen, {"force": "kip"}, imperial=False)["moment"] == "kip·m"
-    assert units.apply_result_units(chosen, {"force": "kip"}, imperial=True)["moment"] == "kip·ft"
-    # Only `deflection`: moments and pressures keep the automatic choice.
-    only = units.apply_result_units(chosen, {"deflection": "m"}, imperial=False)
-    assert only == {**chosen, "length": "m"}
+    out = units.apply_result_units(chosen, {"force": force})
+    assert (out["moment"], out["pressure"]) == (moment, pressure)
+
+
+def test_only_force_distance_keeps_the_schemes_force():
+    chosen = {"force": "kip", "moment": "kip·ft", "length": "in", "pressure": "psf", "line_load": "kip/ft"}
+    assert units.apply_result_units(chosen, {"force_distance": "in"})["moment"] == "kip·in"
+
+
+def test_only_deflection_keeps_moments_and_pressures():
+    chosen = {"force": "kN", "moment": "kN·m", "length": "mm", "pressure": "kPa", "line_load": "kN/m"}
+    assert units.apply_result_units(chosen, {"deflection": "m"}) == {**chosen, "length": "m"}
+
+
+def test_kip_on_a_metric_beam_gives_kip_ft():
+    d = as_dict(cantilever({"force": "kip"}))
+    assert d["units"]["moment"] == "kip·ft"
+    assert d["moment"]["D"]["min"] == pytest.approx(-18 / 1.3558179, rel=1e-4)  # −18 kN·m
 
 
 # --- Labels and the results variable --------------------------------------------------------
