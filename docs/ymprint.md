@@ -95,7 +95,8 @@ Beam B1:
   - "The largest reaction at B is {{ fb.reactions.B.max.Fy | round(1) }} {{ fb.units.force }}."
 ```
 
-The values are in the units the scheme uses (`units` says which). For
+The values are in the units the scheme uses, or those its
+`results: units` picks (see {ref}`result-units`); `units` says which. For
 `factored_floor_beam` the variable holds:
 
 ```python

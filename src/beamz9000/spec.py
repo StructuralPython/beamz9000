@@ -269,7 +269,10 @@ def engine_notice(engine: str) -> list[str]:
 
 
 def _result_units(beam: Beam) -> Optional[dict[str, str]]:
-    """Display units for results, or None for a scheme in plain numbers."""
+    """
+    Display units for results, or None for a scheme in plain numbers: chosen
+    from the units the beam is written in, then the beam's `results: units`.
+    """
     if not any(units.is_quantity(s) for s in beam.spans):
         return None
     values: dict[str, list] = {"length": list(beam.spans)}
@@ -278,7 +281,11 @@ def _result_units(beam: Beam) -> Optional[dict[str, str]]:
         values.setdefault(kind, []).extend(v for k, v in load if k.startswith("mag") and units.is_quantity(v))
     for pressures in beam.occupancies.values():
         values.setdefault("pressure", []).extend(pressures.values())
-    return units.result_units(values)
+    chosen = units.result_units(values)
+    if not beam.results.units:
+        return chosen
+    imperial = any(units.unit_of(s) in units.IMPERIAL_LENGTHS for s in beam.spans)
+    return units.apply_result_units(chosen, beam.results.units, imperial)
 
 
 def _fmt(value: float, kind: str, shown: Optional[dict[str, str]], signed: bool = True) -> str:

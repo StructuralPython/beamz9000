@@ -158,8 +158,37 @@ load_combos:              # or one set per group of results
   with dots and listed in its colour as `max / min`. An envelope lists its
   `max` and `min`. Both are always listed, even when one is small or zero.
 
+(result-units)=
+### Units
+
 Results are given in the units the scheme uses: a beam loaded in kN gets
-reactions in kN, moments in kN·m and deflections in mm.
+reactions in kN, moments in kN·m and deflections in mm. `units` under
+`results` picks them instead:
+
+```yaml
+results:
+  diagrams: [forces, deflection, reactions]
+  units: {force: kN, deflection: mm, force_distance: m}
+```
+
+| Key | Sets | Takes |
+|---|---|---|
+| `force` | reactions and shear | `N`, `kN`, `MN`, `lb`, `lbf`, `kip` |
+| `deflection` | deflection | `mm`, `cm`, `m`, `in`, `ft` |
+| `force_distance` | the length in moment and pressure units | `mm`, `cm`, `m`, `in`, `ft` |
+
+Moments are force × force_distance and soil pressures force ÷ force_distance²,
+so kN and m give kN·m and kPa, kN and mm give kN·mm (and GPa), and kip and ft
+give kip·ft and ksf. A pair without a usual pressure name is written as a
+ratio, e.g. kN/ft². A foundation without a `width` shows its reaction per
+length in force ÷ force_distance (kN/m).
+
+Each key is optional. With `force` or `force_distance`, moments and pressures
+always follow the two: a missing `force` is the one the scheme uses, and a
+missing `force_distance` is m (ft for spans in feet or inches). Rotations stay
+in radians, and the `x` positions in the {ref}`results variable
+<ymprint-results>` follow the span unit. A beam in plain numbers takes no
+`units`: its results are in its own units.
 
 ## Using the analysis directly
 

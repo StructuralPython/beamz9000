@@ -197,13 +197,51 @@ RESULT_UNITS: dict[str, dict[str, float]] = {
         "lb·ft": 1.3558179, "lb·in": 0.11298483, "kip·ft": 1355.8179, "kip·in": 112.98483,
     },
     "length": {"mm": 1e-3, "cm": 1e-2, "m": 1.0, "in": 0.0254, "ft": 0.3048},
-    "pressure": {"Pa": 1.0, "kPa": 1e3, "MPa": 1e6, "psf": 47.880259, "psi": 6894.7573, "ksf": 47880.259},
+    "pressure": {
+        "Pa": 1.0, "kPa": 1e3, "MPa": 1e6, "GPa": 1e9,
+        "psf": 47.880259, "psi": 6894.7573, "ksf": 47880.259, "ksi": 6894757.3,
+    },
     "line_load": {"N/m": 1.0, "kN/m": 1e3, "MN/m": 1e6, "lb/ft": 14.593903, "kip/ft": 14593.903},
 }
+# A pressure's usual name, by (force, length): force / length².
+_PRESSURE_NAMES = {
+    ("N", "m"): "Pa", ("kN", "m"): "kPa", ("MN", "m"): "MPa", ("N", "mm"): "MPa", ("kN", "mm"): "GPa",
+    ("lb", "ft"): "psf", ("lb", "in"): "psi", ("kip", "ft"): "ksf", ("kip", "in"): "ksi",
+}
+
+
+def derived_units(force: str, length: str) -> dict[str, str]:
+    """
+    The moment, pressure and line load units made from a force and a length
+    unit: kN and m give kN·m, kPa and kN/m; kN and mm give kN·mm, GPa and
+    kN/mm. A pressure without a usual name is written as a ratio (kN/ft²).
+    """
+    return {
+        "moment": f"{force}·{length}",
+        "pressure": _PRESSURE_NAMES.get((force, length), f"{force}/{length}²"),
+        "line_load": f"{force}/{length}",
+    }
+
+
+def _add_derived_units() -> None:
+    """Puts every force × length combination in RESULT_UNITS, keeping the named ones."""
+    for force, f in RESULT_UNITS["force"].items():
+        for length, l in RESULT_UNITS["length"].items():
+            names = derived_units(force, length)
+            RESULT_UNITS["moment"].setdefault(names["moment"], f * l)
+            RESULT_UNITS["pressure"].setdefault(names["pressure"], f / l**2)
+            RESULT_UNITS["line_load"].setdefault(names["line_load"], f / l)
+
+
+_add_derived_units()
+
+# The keys of a beam's `results: units`, and the units each takes.
+RESULT_UNIT_KEYS = {"force": "force", "deflection": "length", "force_distance": "length"}
+
 _DEFAULT_RESULT_UNITS = {
     "force": "kN", "moment": "kN·m", "length": "mm", "rotation": "rad", "pressure": "kPa", "line_load": "kN/m",
 }
-_IMPERIAL_LENGTHS = {"in", "ft"}
+IMPERIAL_LENGTHS = {"in", "ft"}
 
 
 def unit_of(value: Any) -> str | None:
@@ -241,7 +279,7 @@ def result_units(values: dict[str, list[Any]]) -> dict[str, str]:
     if force:
         chosen["force"] = force
     lengths = [unit_of(v) for v in values.get("length", [])]
-    imperial = any(u in _IMPERIAL_LENGTHS for u in lengths)
+    imperial = any(u in IMPERIAL_LENGTHS for u in lengths)
     moment = _first_unit(values.get("moment", []), RESULT_UNITS["moment"])
     if moment is None:
         candidate = f"{chosen['force']}·{'ft' if imperial else 'm'}"
@@ -261,6 +299,25 @@ def result_units(values: dict[str, list[Any]]) -> dict[str, str]:
         line = candidate if candidate in RESULT_UNITS["line_load"] else ("lb/ft" if imperial else "kN/m")
     chosen["line_load"] = line
     return chosen
+
+
+def apply_result_units(chosen: dict[str, str], overrides: dict[str, str], imperial: bool) -> dict[str, str]:
+    """
+    Returns 'chosen' (from result_units) with a beam's `results: units`
+    applied: `force`, `deflection`, and `force_distance`, the length in moment
+    and pressure units. With `force` or `force_distance` given, moments,
+    pressures and line loads are made from the two; a missing force_distance
+    is m (ft for an imperial beam).
+    """
+    out = dict(chosen)
+    if "force" in overrides:
+        out["force"] = overrides["force"]
+    if "deflection" in overrides:
+        out["length"] = overrides["deflection"]
+    if "force" in overrides or "force_distance" in overrides:
+        distance = overrides.get("force_distance", "ft" if imperial else "m")
+        out.update(derived_units(out["force"], distance))
+    return out
 
 
 def _first_unit(values: list[Any], table: dict[str, float]) -> str | None:

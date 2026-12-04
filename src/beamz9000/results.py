@@ -15,7 +15,8 @@ variables under the beam's name)::
     }
 
 - `units` is None for a scheme in plain numbers; the values are then in its
-  own consistent units. A beam on a foundation adds `pressure` (e.g. kPa, or
+  own consistent units. A beam's `results: units` (force, deflection,
+  force_distance) picks them instead of the scheme's. A beam on a foundation adds `pressure` (e.g. kPa, or
   kN/m for a foundation without a `width`).
 - Supports are keyed by their node label, or `N0`, `N1`, ... without one.
   Loads without a case are under `uncased`.

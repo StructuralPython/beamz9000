@@ -195,6 +195,12 @@ def beam_block(block_key: str, block_value: Any, context: dict) -> list:
                 reactions: bool = false
                 engine: pycba | pynite | auto = pycba
                 combos: [combination name, ...]   (default all)
+                units: {force: kN, deflection: mm,
+                        force_distance: m}
+              `units` sets the display units; each key is
+              optional. Moments are force x force_distance
+              (kN·m) and pressures force / force_distance²
+              (kPa). Without it, the beam's own units are used.
           display: {legend: auto | right | top | none}
 
         LOADS   Each is {type: {...}}, measured from the left end.
@@ -275,6 +281,10 @@ def beam_block(block_key: str, block_value: Any, context: dict) -> list:
                 reactions: true
                 engine: auto
                 combos: [ULS2, SLS]
+                units:
+                  force: kN
+                  deflection: mm
+                  force_distance: m
               display: {legend: top}
             environment: structural
             width_ratio: 0.9
