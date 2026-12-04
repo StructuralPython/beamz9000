@@ -29,6 +29,7 @@ B1:
     - ULS2: {D: 1.25, L: 1.5}
   results:
     diagrams: [moment, shear, deflection, reactions]
+    units: {force: kN, force_distance: m}   # optional; see Analysis > Units
   display:
     legend: top              # optional; auto | right | top | none
 ```

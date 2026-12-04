@@ -396,6 +396,32 @@ class Results(_Model):
     combos: Optional[list[str]] = Field(
         None, description="Combinations to show; all of them if not given."
     )
+    units: dict[str, str] = Field(
+        default_factory=dict,
+        description="Display units for the results: `force` (e.g. kN), `deflection` (e.g. mm) and "
+        "`force_distance`, the length in moment and pressure units (m gives kN·m and kPa). Any "
+        "left out are chosen from the units the beam is written in.",
+    )
+
+    @field_validator("units", mode="before")
+    @classmethod
+    def _check_units(cls, value):
+        if value is None:
+            return {}
+        if not isinstance(value, dict):
+            raise ValueError("`units` is a mapping, e.g. {force: kN, deflection: mm, force_distance: m}")
+        out = {}
+        for key, unit in value.items():
+            kind = units.RESULT_UNIT_KEYS.get(key)
+            if kind is None:
+                raise ValueError(
+                    f"`units` takes {', '.join(units.RESULT_UNIT_KEYS)}, not {key!r}"
+                )
+            allowed = units.RESULT_UNITS[kind]
+            if not isinstance(unit, str) or unit.strip() not in allowed:
+                raise ValueError(f"`units: {key}` is one of {', '.join(allowed)}, not {unit!r}")
+            out[key] = unit.strip()
+        return out
 
     @model_validator(mode="before")
     @classmethod
@@ -661,6 +687,11 @@ class Beam(_Model):
             raise ValueError("`e` and `i` must be given together (or give `ei`)")
         self._check_supports()
         self._check_units()
+        if self.results.units and not any(units.is_quantity(s) for s in self.spans):
+            raise ValueError(
+                "`results: units` needs a beam written with units; this one is in plain numbers, "
+                "so its results are in those same units"
+            )
         if self.depth is not None and units.si(self.depth) <= 0:
             raise ValueError(f"`depth` must be positive, got {units.label(self.depth)}")
         if isinstance(self.node_labels, list) and len(self.node_labels) != len(self.spans) + 1:
