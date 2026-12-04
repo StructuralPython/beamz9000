@@ -22,7 +22,7 @@ ym live report.yml
 ```
 
 ymprint 0.12 and later read blocks from installed packages, so `ym` renders
-`_beam` with nothing to register. The extra requires ymprint 0.12 or later.
+`_beam` with nothing to register. The extra requires ymprint 0.17.3 or later.
 
 In the report, point the block at a scheme file:
 
@@ -74,7 +74,7 @@ one-beam {class}`~beamz9000.scheme.Scheme`.
 Mistakes are reported as ymprint block errors that name the block, e.g.
 `Block '_beam_c1': load 1 (point) at 9 m is off the beam (length 3 m)`.
 
-While writing, `- _help: _beam` (ymprint 0.16 and later) shows every key, the
+While writing, `- _help: _beam` (ymprint 0.17.3 and later) shows every key, the
 values it takes and an example with every key over the page in `ym live`. The
 same text is {func}`~beamz9000.ymprint.beam_block`'s docstring.
 
