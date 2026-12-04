@@ -104,8 +104,192 @@ class BeamBlock(BaseModel):
 
 def beam_block(block_key: str, block_value: Any, context: dict) -> list:
     """
-    The `_beam` block converter: returns the beam's diagram as a ReportLab
-    flowable (with its caption, if any), sized to the document's content box.
+    A beam's free-body diagram, drawn from a beamz9000 scheme.
+
+    The keys, the values they take, and an example with every key::
+
+        BLOCK KEYS   Give `scheme` (a file), or `beam` alone.
+
+          scheme: str
+              A scheme file, relative to the document. Live mode
+              re-renders when it changes.
+          beam: str | mapping | $var
+              With `scheme`: the id of the beam to draw (needed
+              when the file has several). Without it: the beam
+              itself, as a mapping of BEAM KEYS, or a Beam,
+              BeamSpec or one-beam Scheme passed as a $var.
+          environment: str = structural
+              The forallpeople environment for an inline beam.
+          width_ratio: float, 0 to 1 = 1.0
+              Width, as a fraction of the content width.
+          height: length
+              e.g. 60 mm, 2.5 in, 180 pt (a plain number is
+              points). The diagram is fitted to width x height.
+          max_height_ratio: float, 0 to 1 = 0.6
+              Without `height`: the most of the content height
+              the diagram may take before it is fitted to it.
+          font_size: float = 9
+              Text size, in points.
+          legend: auto | right | top | none
+              Default: the beam's `display: legend`, else auto.
+          caption: str
+              Text under the diagram.
+          namespace: str
+              The variable the analysis results go in. Default:
+              the id of the beam (inline: its `id`, else the id
+              in the block key, e.g. b1 for _beam_b1).
+          layout: mapping
+              Any other diagram Layout setting, e.g.
+              {palette: ["#000", "#c00"], reactions: false}.
+
+        BEAM KEYS   Under `beam:`, or one beam in a scheme file.
+
+          Values are plain numbers in one consistent unit system,
+          or quantities with units ("4.5 m", "2.5 kN/m"): one or
+          the other throughout a beam, not a mix.
+
+          id: str
+              Inline only: the beam's id (names its results).
+          spans: [length, ...]                         required
+              Span lengths, left to right. The nodes are the span
+              ends, numbered from 0 at the left.
+          cantilever: left | right | both
+              Leaves that end free. `both` needs 3 or more spans.
+          e: modulus  and  i: inertia,  or  ei: stiffness
+              Needed for deflection and rotation, e.g.
+              e: 200 GPa, i: 300e6 mm**4, or ei: 60000 kN*m**2.
+          depth: length
+              Draws the beam as a rectangle to scale.
+          node_labels: auto | [str or null, ...]   (alias labels)
+              auto gives A, B, C, ...; a list gives one per node.
+          supports: [support, ...] | {node index: support}
+              Default: a pin at the first supported node, rollers
+              at the rest, cantilevered ends free. A list gives
+              one per node; a mapping overrides only those nodes.
+              A support is pin, roller, fixed, free, spring or
+              rotational_spring; a spring may take a stiffness:
+              {spring: 12 kN/mm}, {rotational_spring: 8000 kN*m}.
+          loads: [load, ...]
+              See LOADS.
+          occupancies: {name: {case: pressure}}
+              e.g. residential: {D: 1.5 kPa, L: 1.9 kPa}. A
+              pressure load may name one as its magnitude.
+          load_combos: {name: {case: factor}}
+              e.g. ULS2: {D: 1.25, L: 1.5}. A combination also
+              takes {name: D, factor: 1.4}. These apply to forces
+              and deflections; to split them, give
+              forces: {...} and deflections: {...}.
+          foundation: {ks: [tension, compression], width: length}
+                   or {kf: [tension, compression]}
+              An elastic (Winkler) foundation under the whole
+              beam; every node is then free unless `supports`
+              says otherwise. [null, 5 MPa/m] is compression
+              only; a single value is the same both ways.
+          results: [name, ...] | mapping
+              Listing anything analyses the beam (with
+              pycba-tools or pynite-tools installed). Names:
+              forces (shear and moment), shear, moment,
+              deflection, rotation, pressure (needs a
+              foundation), reactions. As a mapping:
+                diagrams: [name, ...]
+                reactions: bool = false
+                engine: pycba | pynite | auto = pycba
+                combos: [combination name, ...]   (default all)
+          display: {legend: auto | right | top | none}
+
+        LOADS   Each is {type: {...}}, measured from the left end.
+
+          point:    {p: force, loc: location, angle: degrees}
+          moment:   {m: moment, loc: location}
+          dist:     {w: line load}                     uniform
+                    {mag1: line load, mag2: line load}  linear
+          pressure: {q: pressure or occupancy name,
+                     trib_width: length}
+                    (or trib_width1 and trib_width2: linear)
+
+          Every load also takes case: str (none means already
+          factored) and label: str (replaces the drawn value).
+          `mag` and `magnitude` work for any magnitude. Positive
+          forces act down; positive moments are counter-
+          clockwise; angle is from vertical, -90 to 90.
+
+          point and moment: loc (alias x) or span_loc.
+          dist and pressure: loc1, x1 or span_loc1 to loc2, x2
+          or span_loc2; a missing end is that end of the beam.
+
+          loc: 2000             2000 from the left end
+          loc: -500             500 back from the right end
+          loc: L                the right end
+          span_loc: [1, 1250]   1250 into span 1 (from 0)
+          span_loc: [1, -250]   250 back from the end of span 1
+          span_loc: [0, S]      the end of span 0 (or just 0)
+
+        RESULTS IN THE DOCUMENT
+
+          With `results`, the analysis goes in the variable named
+          by `namespace` (else the beam's id): engine, units,
+          cases, combos, reactions, shear, moment, deflection,
+          rotation and model. e.g. {{ b1.reactions.A.max.Fy }}
+          or {{ b1.units.force }}.
+
+        EXAMPLE   Every key. Most beams need only a few.
+
+          _beam_b1:
+            beam:
+              id: b1
+              spans: [4.5 m, 2.5 m]
+              cantilever: right
+              e: 200 GPa
+              i: 300e6 mm**4
+              depth: 450 mm
+              node_labels: [A, B, C]
+              supports: {0: fixed}
+              # foundation: {ks: [null, 5 MPa/m], width: 600 mm}
+              loads:
+                - dist: {w: 2.5 kN/m, case: D}
+                - dist:
+                    mag1: 1 kN/m
+                    mag2: 4 kN/m
+                    x1: 1 m
+                    span_loc2: [0, S]
+                    case: L
+                - pressure:
+                    q: residential
+                    trib_width1: 3 m
+                    trib_width2: 1.5 m
+                    span_loc1: [1, 0 m]
+                    loc2: L
+                - point: {p: 15 kN, span_loc: [1, 1250 mm], case: L}
+                - point: {p: 10 kN, loc: L, angle: 30, label: P}
+                - moment: {m: 5 kN*m, loc: 0 m, case: D}
+              occupancies:
+                residential: {D: 1.5 kPa, L: 1.9 kPa}
+              load_combos:
+                forces:
+                  ULS1: {name: D, factor: 1.4}
+                  ULS2: {D: 1.25, L: 1.5}
+                deflections:
+                  SLS: {D: 1.0, L: 1.0}
+              results:
+                diagrams: [forces, deflection]
+                reactions: true
+                engine: auto
+                combos: [ULS2, SLS]
+              display: {legend: top}
+            environment: structural
+            width_ratio: 0.9
+            height: 120 mm
+            max_height_ratio: 0.6    # only used without height
+            font_size: 8
+            legend: right            # wins over display: legend
+            caption: Beam B1, factored loads
+            namespace: b1
+            layout: {palette: ["#000000", "#cc3311", "#0077bb"]}
+
+          Or from a file:  _beam: {scheme: beams.yaml, beam: B1}
+
+    As a converter, it returns the diagram as a ReportLab flowable
+    (with its caption, if any), sized to the document's content box.
     """
     try:
         block = BeamBlock.model_validate(block_value or {})
