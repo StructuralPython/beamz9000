@@ -131,7 +131,7 @@ requires-dist = [
     { name = "pyyaml", specifier = ">=6.0" },
     { name = "reportlab", marker = "extra == 'reportlab'", specifier = ">=4.2" },
     { name = "shapely", specifier = ">=2.1" },
-    { name = "ymprint", marker = "python_full_version >= '3.14' and extra == 'ymprint'", specifier = ">=0.15.3" },
+    { name = "ymprint", marker = "python_full_version >= '3.14' and extra == 'ymprint'", specifier = ">=0.17.3" },
 ]
 provides-extras = ["pycba", "pynite", "reportlab", "ymprint"]
 
@@ -142,7 +142,7 @@ dev = [
     { name = "pynite-tools", specifier = ">=0.10.0" },
     { name = "pytest", specifier = ">=8.3" },
     { name = "reportlab", specifier = ">=4.2" },
-    { name = "ymprint", marker = "python_full_version >= '3.14'", specifier = ">=0.15.3" },
+    { name = "ymprint", marker = "python_full_version >= '3.14'", specifier = ">=0.17.3" },
 ]
 docs = [
     { name = "autodoc-pydantic", specifier = ">=2.2.0" },
@@ -1979,6 +1979,15 @@ wheels = [
 ]
 
 [[package]]
+name = "safer"
+version = "6.1.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/c7/c9/ecd85d5b25012b9bef1b137d364f59ab4d249563900ead0e6089b2598524/safer-6.1.0.tar.gz", hash = "sha256:c60e61a639a2ca69687a5d19e3a32448897a3c4ca49f2d0422481dc8e5ca3126", size = 59827, upload-time = "2026-10-10T15:44:48.651Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/e1/31/258bee8cb62ae2a7ce15dfcf3353bc00608e89ac705406b48eb1f3eebf83/safer-6.1.0-py3-none-any.whl", hash = "sha256:40a9e2cfdabf47721de1f7e4a52bef0a6f3db5a7d3cad68a5e93782f447a9f77", size = 16615, upload-time = "2026-10-10T15:44:49.643Z" },
+]
+
+[[package]]
 name = "scipy"
 version = "1.18.1"
 source = { registry = "https://pypi.org/simple" }
@@ -2473,7 +2482,7 @@ wheels = [
 
 [[package]]
 name = "ymprint"
-version = "0.15.3"
+version = "0.17.3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "jinja2", marker = "python_full_version >= '3.14'" },
@@ -2484,10 +2493,11 @@ dependencies = [
     { name = "pypdf", marker = "python_full_version >= '3.14'" },
     { name = "reportlab", marker = "python_full_version >= '3.14'" },
     { name = "ruamel-yaml", marker = "python_full_version >= '3.14'" },
+    { name = "safer", marker = "python_full_version >= '3.14'" },
     { name = "typer", marker = "python_full_version >= '3.14'" },
     { name = "wenmode", marker = "python_full_version >= '3.14'" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/32/7c/c2b786bc584fcac19b2eb0621a70ccbe900210de2439cd71fe12c2153b94/ymprint-0.15.3.tar.gz", hash = "sha256:f8d8c5406e840b94177437c172f4f809b1146a413ebd4ae6e221fd0f66e8ffd7", size = 9953803, upload-time = "2026-11-24T14:33:47.181Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/5c/e4/47d1844f2d56d364af911034b87c1399ac78aca0080f58bdb87c058f7371/ymprint-0.17.3.tar.gz", hash = "sha256:b37e5251901f6ea62e254a5525a52f70bb30bf4843638565d0a0399b214feae3", size = 9984189, upload-time = "2026-12-04T17:17:26.76Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/4d/bd/64b9edea4b7f3eee2c2f41ddaa58d4bc61631cef2003321446cc51419d02/ymprint-0.15.3-py3-none-any.whl", hash = "sha256:083dfa5ee6c26fbee79df7e2c183f1fbdf8cb9b1874edbbd823512b212cbc652", size = 9972870, upload-time = "2026-11-24T14:33:43.688Z" },
+    { url = "https://files.pythonhosted.org/packages/98/e5/aecb159711fc5df4ee37f076d9f4b8222f25c387d9e33156a9d0c1dd2779/ymprint-0.17.3-py3-none-any.whl", hash = "sha256:83a58484f443fc558aa5f7e9b0a74db9fb45b24edc9c3e143d66583b310561ff", size = 10010470, upload-time = "2026-12-04T17:17:24.348Z" },
 ]
