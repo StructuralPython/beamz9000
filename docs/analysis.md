@@ -48,6 +48,11 @@ results:
   combos: [ULS1, ULS2]   # optional: only these load combinations
 ```
 
+The mapping takes only `diagrams`, `reactions`, `engine`, `combos` and
+`units`. An unknown key, a misspelt result name, a combination that is not in
+`load_combos`, or deflections on a beam without its stiffness is an error that
+names what is accepted.
+
 pycba is the default. `auto` uses pycba-tools when it is installed, and
 pynite-tools otherwise. Both engines give the same results.
 
@@ -59,8 +64,9 @@ pynite-tools otherwise. Both engines give the same results.
   case, drawn in black with no legend entry. With load combinations they are
   left out, as they belong to no combination.
 - Deflection and rotation need the beam's stiffness, `e` and `i` or `ei`.
-  Without it they are left out, with a warning, and the forces are found with
-  EI = 1, which is exact for a prismatic beam on rigid supports.
+  Asking for them without it is an error. Forces alone need no stiffness:
+  they are found with EI = 1, which is exact for a prismatic beam on rigid
+  supports.
 - A `spring` or `rotational_spring` needs a stiffness, and a beam on springs
   needs its EI.
 - Angled point loads add a horizontal reaction at the first pin, fixed support
@@ -93,6 +99,10 @@ load_combos:              # or one set per group of results
   example, with only `forces:` combinations, deflections are drawn per case.
 - Reactions list each load case's components, then the factored `max` and
   `min` of each component over the `forces` combinations.
+- `combos` under `results` shows only the combinations it names, each of
+  which must be one of the `load_combos`. A group none of whose combinations
+  is named keeps all of them, so `combos: [ULS2]` narrows the forces and
+  leaves the deflections enveloped over `SLS`.
 - A factor on a case that no load uses is ignored, so a standard set of
   combinations can be shared between beams. A combination may not share a
   load case's name.

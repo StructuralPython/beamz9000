@@ -383,14 +383,19 @@ def _name(case: Optional[str]) -> str:
 def _scheme_combos(beam: Beam, cases: set) -> dict[str, dict[str, dict[str, float]]]:
     """
     The scheme's combinations per group, limited to `results.combos` if given.
+    A group none of whose combinations is named keeps all of them, so naming
+    only force combinations leaves the deflection combinations as they are.
     Factors on cases no load uses are dropped (a standard set of combinations
     may name cases a beam lacks), and so are combinations left empty.
     """
-    wanted = beam.results.combos
     out = {}
     for group in COMBO_GROUPS:
+        named = beam.load_combos.group(group)
+        wanted = beam.results.combos
+        if wanted is not None and not set(wanted) & set(named):
+            wanted = None
         combos = {}
-        for name, factors in beam.load_combos.group(group).items():
+        for name, factors in named.items():
             if wanted is not None and name not in wanted:
                 continue
             used = {c: float(f) for c, f in factors.items() if c in cases}

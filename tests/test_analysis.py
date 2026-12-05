@@ -142,11 +142,9 @@ def test_springs_need_ei():
         analysis.analyze(beam)
 
 
-def test_deflection_needs_ei_and_is_skipped_without_it():
-    with pytest.warns(UserWarning, match="need `e` and `i`"):
-        beam = _beam(loads=[{"dist": {"w": "2 kN/m", "case": "D"}}], results=["forces", "deflections"])
-    spec = from_scheme(beam)
-    assert [d.kind for d in spec.diagrams] == ["shear", "moment"]
+def test_deflection_without_ei_is_an_error_that_says_what_to_add():
+    with pytest.raises(ValueError, match=r"deflection diagram needs the beam's stiffness: give `e` and `i`"):
+        _beam(loads=[{"dist": {"w": "2 kN/m", "case": "D"}}], results=["forces", "deflections"])
 
 
 def test_missing_engine_warns_and_draws_without_results(monkeypatch):
@@ -272,6 +270,19 @@ def _combo_beam(**fields):
                  loads=[{"dist": {"w": "5 kN/m", "case": "D"}}, {"dist": {"w": "4 kN/m", "case": "L"}},
                         {"point": {"p": "100 kN", "x": "3 m"}}],  # Uncased: in no combination.
                  **fields)
+
+
+def test_combos_naming_one_group_keep_the_others_combinations():
+    from beamz9000.analysis import _scheme_combos
+
+    b = _beam(e="200 GPa", i="50e6 mm**4",
+              loads=[{"dist": {"w": "2 kN/m", "case": "D"}}, {"dist": {"w": "3 kN/m", "case": "L"}}],
+              load_combos={"forces": [{"ULS1": {"D": 1.4}}, {"ULS2": {"D": 1.25, "L": 1.5}}],
+                           "deflections": [{"SLS": {"D": 1, "L": 1}}]},
+              results={"diagrams": ["forces", "deflections"], "combos": ["ULS2"]})
+    combos = _scheme_combos(b, {"D", "L"})
+    assert list(combos["forces"]) == ["ULS2"]
+    assert list(combos["deflections"]) == ["SLS"]
 
 
 @pytest.mark.parametrize("engine", ENGINES)

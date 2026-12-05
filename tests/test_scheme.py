@@ -113,9 +113,48 @@ def test_wrong_dimension_rejected():
                       "B": {"spans": ["4 m"], "loads": [{"point": {"p": "5 kN/m", "loc": "1 m"}}]}})
 
 
-def test_deflection_without_stiffness_warns():
-    with pytest.warns(UserWarning, match="skipped"):
+def test_deflection_without_stiffness_is_an_error():
+    with pytest.raises(ValidationError, match=r"deflection diagram needs the beam's stiffness: give `e` and `i`"):
         beam(results=[{"diagrams": ["deflection"]}])
+    with pytest.raises(ValidationError, match=r"deflection and rotation diagrams need"):
+        beam(results=["deflections", "rotations"])
+
+
+COMBOS = {"forces": [{"ULS1": {"D": 1.4}}, {"ULS2": {"D": 1.25}}], "deflections": [{"SLS": {"D": 1.0}}]}
+
+
+@pytest.mark.parametrize("results, message", [
+    ({"diagram": ["forces"]}, r"`results` takes diagrams, reactions, engine, combos, units, not `diagram`\. "
+                              r"Did you mean `diagrams`\?"),
+    ({"load_combos": ["ULS1"], "diagrams": ["forces"]}, r"not `load_combos`\. Did you mean `combos`\?"),
+    ({"forces": True}, r"not `forces`\. `forces` is a diagram: list it under `diagrams`"),
+    (["forces", {"combos": ["ULS1"]}], r"a list of names.*or a mapping.*not a list mixing the two"),
+    (True, r"`results` is a list of names"),
+    (["forcs"], r"unknown result 'forcs'.*Did you mean `forces`\?"),
+    (["forces", "ULS1"], r"unknown result 'ULS1'.*use the mapping form: `results: \{diagrams: \[forces\], combos"),
+    ({"engine": "pynite"}, r"`results` asks for nothing to show"),
+    ({"diagrams": ["forces"], "combos": "ULS1, ULS2"}, r"not one of the `load_combos`"),
+    ({"diagrams": ["forces"], "combos": []}, r"`combos` names no combinations"),
+    ({"diagrams": ["forces"], "combos": [{"ULS1": 1}]}, r"`combos` is a list of load combination names"),
+    ({"diagrams": ["forces"], "combos": ["ULS3"]},
+     r"`results: combos` names 'ULS3', which is not one of the `load_combos`: ULS1, ULS2, SLS\. Did you mean"),
+])
+def test_results_errors_guide_to_the_right_form(results, message):
+    with pytest.raises(ValidationError, match=message):
+        beam(results=results, load_combos=COMBOS)
+
+
+def test_results_combos_need_load_combos():
+    with pytest.raises(ValidationError, match=r"picks among the beam's `load_combos`, and it has none"):
+        beam(results={"diagrams": ["forces"], "combos": ["ULS1"]})
+
+
+def test_results_forms_agree():
+    a = beam(results=["forces", "reactions"]).results
+    b = beam(results={"diagrams": ["forces"], "reactions": True}).results
+    c = beam(results=[{"diagrams": ["forces", "reactions"]}]).results
+    assert a == b == c
+    assert a.diagrams == ["shear", "moment"] and a.reactions
 
 
 def test_unstable_supports_warn():

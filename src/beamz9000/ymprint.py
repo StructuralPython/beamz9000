@@ -190,13 +190,18 @@ def beam_block(block_key: str, block_value: Any, context: dict) -> list:
               pycba-tools or pynite-tools installed). Names:
               forces (shear and moment), shear, moment,
               deflection, rotation, pressure (needs a
-              foundation), reactions. As a mapping:
+              foundation), reactions. deflection and
+              rotation need e and i (or ei). As a mapping,
+              which takes only these keys:
                 diagrams: [name, ...]
                 reactions: bool = false
                 engine: pycba | pynite | auto = pycba
                 combos: [combination name, ...]   (default all)
                 units: {force: kN, deflection: mm,
                         force_distance: m}
+              `combos` names some of the load_combos: only
+              those are shown. A group (forces, deflections)
+              with none named keeps all of its own.
               `units` sets the display units; each key is
               optional. Moments are force x force_distance
               (kN·m) and pressures force / force_distance²
@@ -406,10 +411,15 @@ def _block_id(block_key: str) -> Optional[str]:
     return parsed[1] if parsed else None
 
 
+def _msg(error: dict) -> str:
+    """A pydantic error's message without its "Value error, " prefix."""
+    return error["msg"].removeprefix("Value error, ")
+
+
 def _message(err: Exception) -> str:
     if isinstance(err, ValidationError):
         return "; ".join(
-            f"{'.'.join(str(p) for p in e['loc'])}: {e['msg']}" if e["loc"] else e["msg"]
+            f"{'.'.join(str(p) for p in e['loc'])}: {_msg(e)}" if e["loc"] else _msg(e)
             for e in err.errors()
         )
     return str(err)

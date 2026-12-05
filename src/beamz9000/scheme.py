@@ -29,6 +29,7 @@ Conventions
 
 from __future__ import annotations
 
+import difflib
 import pathlib
 import warnings
 from functools import cached_property
@@ -358,6 +359,22 @@ _RESULT_NAMES = {
 }
 
 
+def _did_you_mean(word: Any, choices) -> str:
+    """'Did you mean `x`? ' when 'word' is close to one of 'choices', else ''."""
+    if not isinstance(word, str):
+        return ""
+    lower = {str(c).lower(): c for c in choices}
+    close = difflib.get_close_matches(word.strip().lower(), list(lower), n=1, cutoff=0.6)
+    return f"Did you mean `{lower[close[0]]}`? " if close else ""
+
+
+_RESULTS_FORMS = (
+    "`results` is a list of names, e.g. `results: [forces, deflections, reactions]`, or a "
+    "mapping, e.g. `results: {diagrams: [forces, deflections], reactions: true, combos: [ULS1], "
+    "units: {force: kN}}`"
+)
+
+
 def _diagram_names(value: Any) -> Any:
     """Expands result names (`forces`, `deflections`, ...) to diagram names, in order."""
     if isinstance(value, str):
@@ -369,7 +386,9 @@ def _diagram_names(value: Any) -> Any:
         key = name.strip().lower() if isinstance(name, str) else name
         if key not in _RESULT_NAMES:
             raise ValueError(
-                f"unknown result {name!r}; use any of: {', '.join(_RESULT_NAMES)}"
+                f"unknown result {name!r}; the names are {', '.join(_RESULT_NAMES)}. "
+                f"{_did_you_mean(key, _RESULT_NAMES)}To show only some load combinations, use the "
+                "mapping form: `results: {diagrams: [forces], combos: [ULS1]}`"
             )
         out += [d for d in _RESULT_NAMES[key] if d not in out]
     return out
@@ -428,21 +447,54 @@ class Results(_Model):
     def _merge_items(cls, data):
         # `results: [forces, deflections]` names the diagrams. `- diagrams: [...]`
         # (a list of single-key items) is read like a mapping.
+        if isinstance(data, Results):
+            return data
         if isinstance(data, str):
             data = [data]
         if isinstance(data, list):
             if all(isinstance(item, str) for item in data):
                 data = {"diagrams": data}
-            else:
+            elif all(isinstance(item, dict) and len(item) == 1 for item in data):
                 data = _single_key_items(data, "results")
-        if isinstance(data, dict) and "diagrams" in data:
+            else:
+                raise ValueError(f"{_RESULTS_FORMS}, not a list mixing the two: {data!r}")
+        if not isinstance(data, dict):
+            raise ValueError(f"{_RESULTS_FORMS}, not {data!r}")
+        unknown = [k for k in data if k not in cls.model_fields]
+        if unknown:
+            key = unknown[0]
+            hint = _did_you_mean(key, cls.model_fields)
+            if not hint and isinstance(key, str) and key.strip().lower() in _RESULT_NAMES:
+                hint = f"`{key}` is a diagram: list it under `diagrams`. "
+            elif not hint and key == "load_combos":
+                hint = "Did you mean `combos`? "
+            raise ValueError(f"`results` takes {', '.join(cls.model_fields)}, not `{key}`. {hint}".rstrip())
+        if "diagrams" in data:
             # `reactions` may be listed with the diagrams.
             names = [data["diagrams"]] if isinstance(data["diagrams"], str) else data["diagrams"]
             if isinstance(names, list):
                 listed = [n for n in names if isinstance(n, str) and n.strip().lower() == "reactions"]
                 if listed:
                     data = {**data, "diagrams": [n for n in names if n not in listed], "reactions": True}
+        if data and not data.get("diagrams") and not data.get("reactions"):
+            raise ValueError(
+                "`results` asks for nothing to show: name the diagrams, e.g. "
+                "`results: {diagrams: [forces, deflections], ...}`, and/or `reactions: true`"
+            )
         return data
+
+    @field_validator("combos", mode="before")
+    @classmethod
+    def _check_combos(cls, value):
+        if value is None:
+            return None
+        if isinstance(value, str):
+            value = [value]
+        if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
+            raise ValueError(f"`combos` is a list of load combination names, e.g. [ULS1, SLS], not {value!r}")
+        if not value:
+            raise ValueError("`combos` names no combinations; leave it out to show all of them")
+        return value
 
     @property
     def requested(self) -> bool:
@@ -706,12 +758,33 @@ class Beam(_Model):
         if "pressure" in self.results.diagrams and self.foundation is None:
             raise ValueError("the `pressure` diagram is the soil pressure under a beam on a `foundation`; "
                              "this beam has none")
-        if self.stiffness is None and {"deflection", "rotation"} & set(self.results.diagrams):
-            warnings.warn(
-                "deflection and rotation diagrams need `e` and `i` (or `ei`); they will be skipped",
-                stacklevel=2,
+        needs_ei = [d for d in self.results.diagrams if d in ("deflection", "rotation")]
+        if self.stiffness is None and needs_ei:
+            raise ValueError(
+                f"the {' and '.join(needs_ei)} diagram{'s need' if len(needs_ei) > 1 else ' needs'} "
+                "the beam's stiffness: give `e` and `i` (e.g. `e: 200 GPa` and `i: 120e6 mm**4`) or "
+                "`ei` (e.g. `ei: 24000 kN*m**2`)"
             )
+        self._check_result_combos()
         return self
+
+    def _check_result_combos(self):
+        """Every name in `results: combos` is one of the `load_combos`."""
+        wanted = self.results.combos
+        if wanted is None:
+            return
+        known = list(dict.fromkeys([*self.load_combos.forces, *self.load_combos.deflections]))
+        if not known:
+            raise ValueError(
+                "`results: combos` picks among the beam's `load_combos`, and it has none; "
+                "add `load_combos` or leave `combos` out"
+            )
+        for name in wanted:
+            if name not in known:
+                raise ValueError(
+                    f"`results: combos` names {name!r}, which is not one of the `load_combos`: "
+                    f"{', '.join(known)}. {_did_you_mean(name, known)}".rstrip()
+                )
 
     def _check_units(self):
         """A beam must use quantities throughout or plain numbers throughout."""
