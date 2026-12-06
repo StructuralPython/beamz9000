@@ -86,7 +86,7 @@ def test_supports(kw, supports):
         ({"loads": [{"dist": {"w": 1, "x1": 3000, "x2": 1000}}]}, "end after it starts"),
         ({"loads": [{"dist": {"w": 1, "mag1": 2}}]}, "not both"),
         ({"loads": [{"pressure": {"mag": "office", "trib": 1}}]}, "occupancy 'office'"),
-        ({"loads": [{"point": {"p": "5 kN", "loc": 0}}]}, "_environment"),
+        ({"loads": [{"point": {"p": "5 kN", "loc": 0}}]}, "read by beamz9000.parse_beam"),
         ({"spans": [4000, -1]}, "must be positive"),
         ({"e": 200000}, "must be given together"),
         ({"supports": ["pin", "roller"]}, "3 nodes"),

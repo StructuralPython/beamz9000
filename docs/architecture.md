@@ -16,7 +16,8 @@ loose forms people write (`{point: {...}}` or `{type: point, ...}`, `p` or
 resolves every location to a distance from the left end, checks dimensions, and
 names the load at fault when something is wrong.
 
-When the file names a forallpeople environment, quantity strings are parsed to
+Quantity strings are parsed, in the forallpeople environment the file names
+or else in "structural", to
 {class}`~beamz9000.units.Quantity` objects. A `Quantity` is a forallpeople
 `Physical` that also remembers the text it was written as, so `12 kN/mm` is
 labelled "12 kN/mm", not "12 MN/m".

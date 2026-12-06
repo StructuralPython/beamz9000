@@ -17,17 +17,18 @@ from typing import Optional, Union
 from beamz9000.diagram import Layout, as_spec, beam_diagram
 from beamz9000.graphics.elements import Group, Shape, Text
 from beamz9000.render import MatplotlibRenderer, SVGRenderer
-from beamz9000.scheme import Beam, Scheme, load_scheme, parse_scheme
+from beamz9000.scheme import Beam, Scheme, load_scheme, parse_beam, parse_scheme
 from beamz9000.spec import BeamSpec, from_scheme
 
-__version__ = "0.7.0"  # flit builds the package with this version; bump it for a release.
+__version__ = "0.8.0"  # flit builds the package with this version; bump it for a release.
 
 
 def draw(obj, path: Union[str, pathlib.Path], layout: Optional[Layout] = None,
          beam_id: Optional[str] = None, renderer=None) -> pathlib.Path:
     """
     Draws the free-body diagram of 'obj' (a scheme file path, Scheme, Beam,
-    BeamSpec, or an already-built diagram Group) to 'path'. The suffix picks
+    one beam's mapping such as a `to_beamz()` dict, BeamSpec, or an
+    already-built diagram Group) to 'path'. The suffix picks
     the format: .svg uses the native SVGRenderer, anything else (png, pdf,
     ...) the MatplotlibRenderer, unless 'renderer' is given.
 
@@ -48,5 +49,5 @@ def draw(obj, path: Union[str, pathlib.Path], layout: Optional[Layout] = None,
 
 __all__ = [
     "Beam", "BeamSpec", "Group", "Layout", "MatplotlibRenderer", "SVGRenderer", "Scheme",
-    "Shape", "Text", "as_spec", "beam_diagram", "draw", "from_scheme", "load_scheme", "parse_scheme",
+    "Shape", "Text", "as_spec", "beam_diagram", "draw", "from_scheme", "load_scheme", "parse_beam", "parse_scheme",
 ]

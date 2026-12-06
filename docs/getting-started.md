@@ -26,8 +26,9 @@ Save this as `beams.yaml`:
 :end-before: "propped_cantilever:"
 ```
 
-`_environment: structural` lets you write quantities such as `6 m` and
-`4.5 kN/m`. Leave it out to use plain numbers in any consistent units.
+Write quantities such as `6 m` and `4.5 kN/m`, or plain numbers in any
+consistent units. Quantities are read in forallpeople's "structural"
+environment unless `_environment` names another.
 
 ## Draw it
 
@@ -77,6 +78,38 @@ scheme = bz.parse_scheme({
     "B1": {"spans": [6000], "loads": [{"dist": {"w": 4.5, "case": "D"}}]},
 })
 ```
+
+(from-python)=
+## From Python
+
+One beam's mapping, the same keys as a beam in a scheme file, works wherever a
+beam does: {func}`~beamz9000.draw`, {func}`~beamz9000.spec.from_scheme` and
+{func}`~beamz9000.diagram.compose.as_spec` take it as is, and {func}`~beamz9000.scheme.parse_beam`
+turns it into a validated {class}`~beamz9000.scheme.Beam`:
+
+```python
+beam = {
+    "spans": ["4 m", "3 m"],
+    "loads": [{"dist": {"w": "4.5 kN/m", "case": "D"}}],
+    "results": ["forces", "reactions"],
+}
+bz.draw(beam, "B1.svg")
+bz.parse_beam(beam).length   # 7.000 m
+```
+
+That is the form [loadtracer](https://github.com/structuralpython/loadtracer)
+and [papermodels](https://github.com/structuralpython/papermodels) export, so
+their members draw directly:
+
+```python
+bz.draw(tracer.to_beamz("FB3.1", results=["forces", "reactions"]), "FB3.1.svg")
+bz.draw(element.to_beamz(length_unit="ft"), "J1.svg")
+```
+
+Quantity strings are read in the "structural" environment, unless
+`parse_beam(..., environment=...)` or an `_environment` key names another.
+Passing one beam to `parse_scheme`, or a scheme to `parse_beam`, is an error
+that says which to use.
 
 ## Next steps
 

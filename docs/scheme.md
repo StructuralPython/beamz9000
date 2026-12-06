@@ -1,11 +1,11 @@
 # Scheme format
 
 A scheme file maps beam ids to beams. Write plain numbers in any consistent
-unit system, or name a [forallpeople](https://github.com/connorferster/forallpeople)
-environment and write quantities:
+unit system, or write quantities, read in a [forallpeople](https://github.com/connorferster/forallpeople)
+environment: "structural" unless `_environment` names another:
 
 ```yaml
-_environment: structural   # optional; enables "4500 mm", "2.5 kN/m", ...
+_environment: structural   # optional; the default for "4500 mm", "2.5 kN/m", ...
 
 B1:
   spans: [4500 mm, 2500 mm]

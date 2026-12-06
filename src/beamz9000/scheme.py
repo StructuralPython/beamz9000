@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import difflib
 import pathlib
+import re
 import warnings
 from functools import cached_property
 from typing import Annotated, Any, Literal, Optional, Union
@@ -51,6 +52,8 @@ from beamz9000 import units
 from beamz9000.units import Value
 
 ENVIRONMENT_KEY = "_environment"
+# The forallpeople environment quantity strs are parsed in when none is named.
+DEFAULT_ENVIRONMENT = "structural"
 
 
 def _kind(kind: str):
@@ -1030,20 +1033,91 @@ class Scheme(_Model):
         return iter(self.beams.items())
 
 
-def parse_scheme(data: dict) -> Scheme:
+# A str that starts with a number and then a unit, e.g. "4500 mm" or "0.2 kip/ft".
+_QUANTITY_STR = re.compile(r"^\s*[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?\s*[A-Za-zµΩ°]")
+
+
+def _has_quantity_strs(value: Any) -> bool:
+    if isinstance(value, str):
+        return bool(_QUANTITY_STR.match(value))
+    if isinstance(value, dict):
+        return any(_has_quantity_strs(v) for v in value.values())
+    if isinstance(value, (list, tuple)):
+        return any(_has_quantity_strs(v) for v in value)
+    return False
+
+
+def _parse_quantities(data: Any, environment: Optional[str]) -> tuple[Any, Optional[str]]:
     """
-    Returns a Scheme from already-loaded YAML/JSON data. If 'data' names a
-    forallpeople environment in `_environment`, quantity strs are parsed first.
+    Returns ('data' with its quantity strs parsed, the environment used). With
+    no 'environment', the default ("structural") is used if 'data' has
+    quantity strs; data without any is returned as is, with no environment.
+    """
+    if environment is None:
+        if not _has_quantity_strs(data):
+            return data, None
+        environment = DEFAULT_ENVIRONMENT
+    import forallpeople as fp
+
+    _use_environment(fp, environment)
+    return units.keep_sources(data, fp.parse_tree(data, strict=True)), environment
+
+
+def is_beam_data(data: Any) -> bool:
+    """True if 'data' is one beam's mapping (it has `spans`), not a scheme of beams."""
+    return isinstance(data, dict) and "spans" in data
+
+
+def parse_beam(data: Union[dict, Beam], environment: Optional[str] = None) -> Beam:
+    """
+    Returns a Beam from one beam's mapping, e.g. the dict that loadtracer's
+    `LoadTracer.to_beamz` or papermodels' `LoadedElement.to_beamz` returns::
+
+        beam = bz.parse_beam({"spans": ["4 m", "3 m"], "loads": [...]})
+
+    Quantity strs ("4 m", "0.2 kip/ft") are parsed in the forallpeople
+    'environment', or in an `_environment` key of 'data', or else in
+    "structural". A Beam is returned as is.
+    """
+    if isinstance(data, Beam):
+        return data
+    if not isinstance(data, dict):
+        raise TypeError(
+            "a beam is a mapping such as {spans: [4 m, 3 m], supports: [pin, roller, roller], "
+            f"loads: [...]}}, not a {type(data).__name__}"
+        )
+    data = dict(data)
+    environment = environment or data.pop(ENVIRONMENT_KEY, None)
+    data.pop(ENVIRONMENT_KEY, None)
+    if not is_beam_data(data):
+        if data and all(is_beam_data(v) for v in data.values()):
+            raise ValueError(
+                "this is a scheme of beams keyed by id, not one beam; use parse_scheme(data), "
+                "or parse_beam(data[beam_id])"
+            )
+        raise ValueError("a beam needs `spans`, e.g. {spans: [4 m, 3 m], loads: [...]}")
+    data, _ = _parse_quantities(data, environment)
+    return Beam.model_validate(data)
+
+
+def parse_scheme(data: dict, environment: Optional[str] = None) -> Scheme:
+    """
+    Returns a Scheme from already-loaded YAML/JSON data: beams keyed by id.
+    Quantity strs are parsed in the forallpeople environment named in
+    `_environment`, or in 'environment', or else in "structural".
+
+    For one beam's mapping (with `spans` at the top), use `parse_beam`.
     """
     if not isinstance(data, dict):
         raise ValueError("a scheme must be a mapping of beam ids to beams")
     data = dict(data)
-    env = data.pop(ENVIRONMENT_KEY, None)
-    if env is not None:
-        import forallpeople as fp
-
-        _use_environment(fp, env)
-        data = units.keep_sources(data, fp.parse_tree(data, strict=True))
+    env = data.pop(ENVIRONMENT_KEY, None) or environment
+    if is_beam_data(data):
+        raise ValueError(
+            "this is one beam, not a scheme of beams keyed by id; use parse_beam(data), "
+            "or name it: parse_scheme({'B1': data})"
+        )
+    data, env = _parse_quantities(data, env)
     return Scheme(environment=env, beams=data)
 
 

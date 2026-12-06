@@ -5,7 +5,8 @@
 ```
 
 The package also re-exports {func}`~beamz9000.scheme.load_scheme`,
-{func}`~beamz9000.scheme.parse_scheme`, {class}`~beamz9000.scheme.Scheme`,
+{func}`~beamz9000.scheme.parse_scheme`,
+{func}`~beamz9000.scheme.parse_beam`, {class}`~beamz9000.scheme.Scheme`,
 {class}`~beamz9000.scheme.Beam`, {class}`~beamz9000.spec.BeamSpec`,
 {func}`~beamz9000.spec.from_scheme`, {class}`~beamz9000.diagram.layout.Layout`,
 {func}`~beamz9000.diagram.compose.beam_diagram`,
