@@ -21,7 +21,7 @@ load case and the result diagrams, with the labels to draw.
 from __future__ import annotations
 
 import warnings
-from typing import Literal, Optional
+from typing import Literal, Optional, Union
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -169,10 +169,11 @@ class BeamSpec(_Frozen):
         return [b - a for a, b in zip(self.nodes, self.nodes[1:])]
 
 
-def from_scheme(beam: Beam, name: Optional[str] = None, split_occupancies: bool = False,
+def from_scheme(beam: Union[Beam, dict], name: Optional[str] = None, split_occupancies: bool = False,
                 analyze: bool = True, result=None, notice: Optional[list[str]] = None) -> BeamSpec:
     """
-    Returns the BeamSpec for a scheme Beam.
+    Returns the BeamSpec for a scheme Beam, or for one beam's mapping (read
+    with `parse_beam`, e.g. the dict a `to_beamz()` method returns).
 
     A pressure load naming an occupancy is drawn as one load under the
     occupancy's key, at the occupancy's total pressure, labelled with its trib width(s). With
@@ -187,6 +188,10 @@ def from_scheme(beam: Beam, name: Optional[str] = None, split_occupancies: bool 
     analysing it again; 'notice' is the notice of an analysis that already
     failed.
     """
+    if not isinstance(beam, Beam):
+        from beamz9000.scheme import parse_beam
+
+        beam = parse_beam(beam)
     loads: list[SpecLoad] = []
     keys: dict[str, KeyKind] = {}
     resolved = beam.resolved_loads

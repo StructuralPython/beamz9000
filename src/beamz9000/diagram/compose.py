@@ -756,17 +756,22 @@ def _legend_top(spec: BeamSpec, layout: Layout, drawing: Bounds) -> Group:
 
 def as_spec(obj, beam_id: Optional[str] = None) -> BeamSpec:
     """
-    Returns a BeamSpec from a BeamSpec, a scheme Beam, a Scheme, or a path to
-    a scheme file. A scheme with several beams needs 'beam_id'.
+    Returns a BeamSpec from a BeamSpec, a scheme Beam, one beam's mapping
+    (see `parse_beam`), a Scheme or its mapping, or a path to a scheme file. A
+    scheme with several beams needs 'beam_id'.
     """
-    from beamz9000.scheme import Beam, Scheme, load_scheme
+    from beamz9000.scheme import Beam, Scheme, is_beam_data, load_scheme, parse_beam, parse_scheme
 
     if isinstance(obj, BeamSpec):
         return obj
+    if is_beam_data(obj):
+        obj = parse_beam(obj)
     if isinstance(obj, Beam):
         return from_scheme(obj, name=beam_id)
     if isinstance(obj, (str, pathlib.Path)):
         obj = load_scheme(obj)
+    if isinstance(obj, dict):
+        obj = parse_scheme(obj)
     if isinstance(obj, Scheme):
         if beam_id is None:
             if len(obj.beams) != 1:

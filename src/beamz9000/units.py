@@ -116,8 +116,9 @@ def check_kind(value: Any, kind: str) -> Value:
         return value
     if isinstance(value, str):
         raise ValueError(
-            f"{value!r} is not a number. Quantity strs such as '4500 mm' need the "
-            f"file to name a units environment, e.g. `_environment: structural`."
+            f"{value!r} is not a number or a quantity: check its unit is one the units "
+            f"environment knows. Quantity strs such as '4500 mm' are read by "
+            f"beamz9000.parse_beam and parse_scheme, not by Beam(...) itself."
         )
     raise ValueError(f"expected a number or quantity, got {value!r}")
 
