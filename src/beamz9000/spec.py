@@ -104,10 +104,10 @@ class SpecPeak(_Frozen):
     label: str
 
 
-DiagramKind = Literal["shear", "moment", "deflection", "rotation", "pressure"]
+DiagramKind = Literal["shear", "moment", "deflection", "rotation", "pressure", "axial"]
 
 DIAGRAM_TITLES = {"shear": "Shear", "moment": "Moment", "deflection": "Deflection", "rotation": "Rotation",
-                  "pressure": "Soil pressure"}
+                  "pressure": "Soil pressure", "axial": "Axial"}
 
 
 class SpecDiagram(_Frozen):
@@ -116,7 +116,7 @@ class SpecDiagram(_Frozen):
     envelope over the load combinations, and labelled peaks. Values are
     as computed (shear up positive, moment sagging positive, deflection up
     positive, rotation counter-clockwise positive, soil pressure compression
-    positive); the drawing decides which way is up.
+    positive, axial force tension positive); the drawing decides which way is up.
     """
 
     kind: DiagramKind
@@ -329,7 +329,7 @@ def _reactions(result, shown) -> list[SpecReaction]:
 
 
 _DIAGRAM_UNITS = {"shear": "force", "moment": "moment", "deflection": "length", "rotation": "rotation",
-                  "pressure": "pressure"}
+                  "pressure": "pressure", "axial": "force"}
 
 
 def _diagram_units(beam: Beam) -> dict[str, str]:

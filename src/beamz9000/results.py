@@ -21,7 +21,7 @@ variables under the beam's name)::
 - Supports are keyed by their node label, or `N0`, `N1`, ... without one.
   Loads without a case are under `uncased`.
 - Each result asked for under `results` (shear, moment, deflection, rotation,
-  pressure)
+  pressure, axial)
   lists each load case, or, when its group has load combinations, each
   combination plus their `envelope`. Reactions list each case, each force
   combination, and their `max` and `min`.
@@ -37,7 +37,7 @@ from beamz9000.analysis import AnalysisResult
 from beamz9000.scheme import Beam
 
 UNCASED_KEY = "uncased"
-QUANTITIES = ("shear", "moment", "deflection", "rotation", "pressure")
+QUANTITIES = ("shear", "moment", "deflection", "rotation", "pressure", "axial")
 
 
 def results_dict(beam: Beam, result: AnalysisResult) -> dict:
