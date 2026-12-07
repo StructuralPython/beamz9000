@@ -72,6 +72,14 @@ drawing.save("B2.pdf")                                 # or .svg, .png
 It shows as SVG, or as PNG with `renderer=bz.MatplotlibRenderer()`.
 `jupyter_display` needs IPython, which Jupyter provides.
 
+Each SVG names its hatch patterns `hatch0`, `hatch1`, ... When you inline
+several SVGs in one HTML page yourself, give each its own `id_prefix` so they
+don't use each other's hatches:
+
+```python
+bz.draw("beams.yaml", "B1.svg", beam_id="B1", renderer=bz.SVGRenderer(id_prefix="b1-"))
+```
+
 ## Work with the parsed scheme
 
 `load_scheme` returns a validated {class}`~beamz9000.scheme.Scheme`. Each beam

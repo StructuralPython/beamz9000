@@ -6,6 +6,7 @@ when it is not given a path.
 from __future__ import annotations
 
 import pathlib
+import re
 from typing import Union
 
 from beamz9000.graphics.elements import Group
@@ -42,7 +43,7 @@ class Drawing:
         renderer = self._inline_renderer
         if isinstance(renderer, MatplotlibRenderer):
             return {"image/png": renderer.to_bytes(self.diagram, format="png")}
-        return {"image/svg+xml": renderer.to_string(self.diagram)}
+        return {"image/svg+xml": _fit_width(renderer.to_string(self.diagram))}
 
     def save(self, path: Union[str, pathlib.Path]) -> pathlib.Path:
         """
@@ -68,3 +69,16 @@ class Drawing:
 
     def __repr__(self) -> str:
         return f"<beamz9000 Drawing ({type(self.renderer).__name__}); save it with .save(path)>"
+
+
+def _fit_width(svg: str) -> str:
+    """
+    'svg' made to fit the width it is shown in: 100% wide, but no wider than
+    its own width, and as tall as its viewBox makes it. Shown at a fixed
+    width, a drawing wider than a notebook's output area is cut off.
+    """
+    m = re.match(r'(<svg\b[^>]*?) width="([^"]+)" height="([^"]+)"', svg)
+    if m is None:
+        return svg
+    head, width, _ = m.groups()
+    return f'{head} width="100%" style="max-width:{width}px;height:auto"' + svg[m.end():]
