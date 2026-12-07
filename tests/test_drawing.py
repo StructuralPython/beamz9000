@@ -81,3 +81,20 @@ def test_hatch_pattern_ids_are_the_same_in_every_drawing():
         return set(re.findall(r'<pattern id="([^"]+)"', bz.draw(beam).svg))
 
     assert ids("3 m") == ids("1.5 m") == {"hatch0"}
+
+
+def test_an_id_prefix_goes_before_every_id():
+    beam = {"spans": ["4 m"], "loads": [{"pressure": {"q": "2 kPa", "trib": "3 m", "case": "D"},},
+                                        {"pressure": {"q": "3 kPa", "trib": "1 m", "case": "L"}}]}
+    svg = bz.draw(beam, renderer=bz.SVGRenderer(id_prefix="b1-")).svg
+    ids = set(re.findall(r'id="([^"]+)"', svg))
+    assert ids == {"b1-hatch0", "b1-hatch1"}
+    assert all(f"url(#{i})" in svg for i in ids)
+    assert "url(#hatch" not in svg
+
+
+def test_an_id_prefix_must_make_valid_ids():
+    with pytest.raises(ValueError):
+        bz.SVGRenderer(id_prefix="1b")
+    with pytest.raises(ValueError):
+        bz.SVGRenderer(id_prefix='a" onload="x')

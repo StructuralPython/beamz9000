@@ -89,6 +89,12 @@ class SVGRenderer(BaseModel):
     background: Optional[str] = "white"
     hatch_spacing: float = Field(0.012, gt=0, description="Hatch line spacing, × drawing width.")
     embed_font: bool = False
+    id_prefix: str = Field(
+        "", pattern=r"^([A-Za-z_][A-Za-z0-9_.-]*)?$",
+        description="Put before the SVG's ids (hatch0, hatch1, ...). Give each drawing its own, e.g. "
+        "'b1-', when several are inlined in one HTML page, where ids are shared and one drawing "
+        "would use another's hatches.",
+    )
     line_scale: Optional[float] = Field(
         None, gt=0,
         description="Factor on every line weight. None thins lines in proportion when the output "
@@ -149,7 +155,7 @@ class SVGRenderer(BaseModel):
         key = ("hatch", s.hatch, color, s.stroke_opacity)
         if key in defs:
             return defs[key][0]
-        pid = f"hatch{len(defs)}"
+        pid = f"{self.id_prefix}hatch{len(defs)}"
         density = max(1, max(s.hatch.count(c) for c in set(s.hatch)))
         size = self.hatch_spacing * drawing_width / density
         lw = line_weight(0.6, line_factor(self.width_pt, self.line_scale)) * 4 / 3 / px_per_unit
