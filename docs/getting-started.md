@@ -55,6 +55,23 @@ When a file holds several beams, name the one to draw with `beam_id`:
 bz.draw("beams.yaml", "B2.pdf", beam_id="B2")
 ```
 
+### In Jupyter
+
+Without a path, `draw` returns a {class}`~beamz9000.drawing.Drawing`, which
+shows inline as the last line of a cell. `jupyter_display=True` shows it right
+away instead, e.g. in a loop or while saving:
+
+```python
+bz.draw("beams.yaml", beam_id="B2")                    # shows inline
+bz.draw("beams.yaml", "B2.png", jupyter_display=True)  # saves and shows
+
+drawing = bz.draw("beams.yaml", beam_id="B2")
+drawing.save("B2.pdf")                                 # or .svg, .png
+```
+
+It shows as SVG, or as PNG with `renderer=bz.MatplotlibRenderer()`.
+`jupyter_display` needs IPython, which Jupyter provides.
+
 ## Work with the parsed scheme
 
 `load_scheme` returns a validated {class}`~beamz9000.scheme.Scheme`. Each beam

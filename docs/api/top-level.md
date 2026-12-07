@@ -2,6 +2,8 @@
 
 ```{eval-rst}
 .. autofunction:: beamz9000.draw
+.. autoclass:: beamz9000.drawing.Drawing
+   :members: save, show, svg
 ```
 
 The package also re-exports {func}`~beamz9000.scheme.load_scheme`,

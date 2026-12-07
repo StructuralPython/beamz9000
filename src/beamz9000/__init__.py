@@ -15,6 +15,7 @@ import pathlib
 from typing import Optional, Union
 
 from beamz9000.diagram import Layout, as_spec, beam_diagram
+from beamz9000.drawing import Drawing
 from beamz9000.graphics.elements import Group, Shape, Text
 from beamz9000.render import MatplotlibRenderer, SVGRenderer
 from beamz9000.scheme import Beam, Scheme, load_scheme, parse_beam, parse_scheme
@@ -23,31 +24,47 @@ from beamz9000.spec import BeamSpec, from_scheme
 __version__ = "0.9.0"  # flit builds the package with this version; bump it for a release.
 
 
-def draw(obj, path: Union[str, pathlib.Path], layout: Optional[Layout] = None,
-         beam_id: Optional[str] = None, renderer=None) -> pathlib.Path:
+def draw(obj, path: Optional[Union[str, pathlib.Path]] = None, layout: Optional[Layout] = None,
+         beam_id: Optional[str] = None, renderer=None,
+         jupyter_display: bool = False) -> Union[pathlib.Path, Drawing]:
     """
     Draws the free-body diagram of 'obj' (a scheme file path, Scheme, Beam,
     one beam's mapping such as a `to_beamz()` dict, BeamSpec, or an
-    already-built diagram Group) to 'path'. The suffix picks
-    the format: .svg uses the native SVGRenderer, anything else (png, pdf,
-    ...) the MatplotlibRenderer, unless 'renderer' is given.
+    already-built diagram Group) to 'path', and returns the path. The suffix
+    picks the format: .svg uses the native SVGRenderer, anything else (png,
+    pdf, ...) the MatplotlibRenderer, unless 'renderer' is given.
+
+    Without 'path', returns a `Drawing` instead, which shows inline in a
+    Jupyter notebook as the last expression of a cell (and has `.save(path)`
+    and `.svg`). With 'jupyter_display', the diagram is also displayed inline
+    right away, e.g. in a loop or with 'path' (this needs IPython):
+
+        bz.draw(beam)                                   # last line of a cell
+        bz.draw(beam, "B1.png", jupyter_display=True)   # save and show
 
     A renderer with a `height` sets the output's exact size, and the diagram
     is arranged to fill it (see `beam_diagram`'s 'aspect'). With
     `layout.font_size_pt`, text is that many points high in the output.
     """
-    path = pathlib.Path(path)
+    if path is not None:
+        path = pathlib.Path(path)
     if renderer is None:
-        renderer = SVGRenderer() if path.suffix.lower() == ".svg" else MatplotlibRenderer()
+        svg = path is None or path.suffix.lower() == ".svg"
+        renderer = SVGRenderer() if svg else MatplotlibRenderer()
     if isinstance(obj, Group):
         diagram = obj
     else:
         diagram = beam_diagram(obj, layout, beam_id, aspect=renderer.aspect, margin=renderer.margin,
                                width=renderer.width_pt)
+    drawing = Drawing(diagram, renderer)
+    if jupyter_display:
+        drawing.show()
+    if path is None:
+        return drawing
     return renderer.save(diagram, path)
 
 
 __all__ = [
-    "Beam", "BeamSpec", "Group", "Layout", "MatplotlibRenderer", "SVGRenderer", "Scheme",
+    "Beam", "BeamSpec", "Drawing", "Group", "Layout", "MatplotlibRenderer", "SVGRenderer", "Scheme",
     "Shape", "Text", "as_spec", "beam_diagram", "draw", "from_scheme", "load_scheme", "parse_beam", "parse_scheme",
 ]
