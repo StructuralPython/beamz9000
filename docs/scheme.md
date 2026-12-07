@@ -54,7 +54,7 @@ out the end means the right end.
 
 | Type | Magnitude | Notes |
 |---|---|---|
-| `point` | `mag` (aliases `magnitude`, `p`) | Positive acts downward. `angle` (alias `alpha`), in degrees from vertical between −90 and 90, tilts the arrow: positive turns its tail counter-clockwise about its tip. |
+| `point` | `mag` (aliases `magnitude`, `p`) | Positive acts downward. `angle` (alias `alpha`), in degrees from vertical between −90 and 90, tilts the arrow: positive turns its tail counter-clockwise about its tip. Its horizontal component is carried by the first pin, fixed support or rotational spring; list `axial` under `results` for the axial force. |
 | `moment` | `mag` (aliases `magnitude`, `m`) | Positive is counter-clockwise. |
 | `dist` | `mag` (aliases `magnitude`, `w`) for a UDL, or `mag1` → `mag2` | Linear between the two. |
 | `pressure` | `mag` (aliases `magnitude`, `q`, `occupancy`) × `trib_width1` → `trib_width2` | `trib_width`/`trib` gives a uniform width. `mag` may name an occupancy: the load then stands for one pressure per case in it, or only `case` if given. Drawn labelled with its trib width(s); the pressures are listed in the legend. |
@@ -151,7 +151,7 @@ stiffness (`e` and `i`, or `ei`); see {doc}`analysis`.
 - A load without a `case` is already factored: it has no legend entry, and
   it is left out of load combinations.
 - `results` analyses the beam: list any of `reactions`, `forces`, `shear`,
-  `moment`, `deflection(s)`, `rotation(s)`, `pressure` (on a foundation), or write
+  `moment`, `deflection(s)`, `rotation(s)`, `pressure` (on a foundation), `axial`, or write
   `{diagrams: [...], engine: pynite}`. See {doc}`analysis`.
 
 (display)=

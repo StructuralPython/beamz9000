@@ -190,7 +190,8 @@ def beam_block(block_key: str, block_value: Any, context: dict) -> list:
               pycba-tools or pynite-tools installed). Names:
               forces (shear and moment), shear, moment,
               deflection, rotation, pressure (needs a
-              foundation), reactions. deflection and
+              foundation), axial (tension positive, from
+              angled point loads), reactions. deflection and
               rotation need e and i (or ei). As a mapping,
               which takes only these keys:
                 diagrams: [name, ...]
@@ -240,8 +241,8 @@ def beam_block(block_key: str, block_value: Any, context: dict) -> list:
           With `results`, the analysis goes in the variable named
           by `namespace` (else the beam's id): engine, units,
           cases, combos, reactions, shear, moment, deflection,
-          rotation and model. e.g. {{ b1.reactions.A.max.Fy }}
-          or {{ b1.units.force }}.
+          rotation, pressure, axial and model. e.g.
+          {{ b1.reactions.A.max.Fy }} or {{ b1.units.force }}.
 
         EXAMPLE   Every key. Most beams need only a few.
 

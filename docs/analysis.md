@@ -38,6 +38,7 @@ results: [forces, deflections, reactions]
 | `deflection`, `deflections` | deflection |
 | `rotation`, `rotations` | rotation |
 | `pressure` | the soil pressure under a beam on a `foundation` (see below) |
+| `axial`, `axial_force` | axial force, from angled point loads (see below) |
 
 The mapping form also picks the engine:
 
@@ -69,8 +70,15 @@ pynite-tools otherwise. Both engines give the same results.
   supports.
 - A `spring` or `rotational_spring` needs a stiffness, and a beam on springs
   needs its EI.
-- Angled point loads add a horizontal reaction at the first pin, fixed support
-  or rotational spring. Rollers and vertical springs slide.
+- An angled point load's vertical component goes to the engine; its
+  horizontal component is found by statics. The first pin, fixed support or
+  rotational spring carries all of it, and rollers and vertical springs slide,
+  so the axial force at a section is the sum of the horizontal components on
+  the side of it away from that support. With two or more such supports, the
+  first still carries all of it, with a warning: their real shares depend on
+  axial and support stiffnesses a beam scheme doesn't give. A beam with angled
+  loads and none of them can't carry the horizontal components, and raises an
+  error.
 - A beam on a `foundation` needs its EI. See {ref}`foundations`.
 
 (load-combinations)=
@@ -163,6 +171,7 @@ load_combos:              # or one set per group of results
   `Layout(moment_on_tension_side=False)` to draw sagging moment upward.
 - **Deflection** is drawn as the beam deflects, and **rotation** is positive
   counter-clockwise.
+- **Axial** force is positive in tension, drawn above the axis.
 - Each diagram's title and peak values sit in a row above it, within the
   beam's length, so they don't widen the drawing. Each case's peaks are marked
   with dots and listed in its colour as `max / min`. An envelope lists its
@@ -183,7 +192,7 @@ results:
 
 | Key | Sets | Takes |
 |---|---|---|
-| `force` | reactions and shear | `N`, `kN`, `MN`, `lb`, `lbf`, `kip` |
+| `force` | reactions, shear and axial force | `N`, `kN`, `MN`, `lb`, `lbf`, `kip` |
 | `deflection` | deflection | `mm`, `cm`, `m`, `in`, `ft` |
 | `force_distance` | the length in moment and pressure units | `mm`, `cm`, `m`, `in`, `ft` |
 

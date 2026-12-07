@@ -12,8 +12,8 @@ scheme's own units when it uses plain numbers):
 - reactions at each support for each load case: vertical force (up positive),
   moment (counter-clockwise positive) and horizontal force (right positive);
 - curves along the beam for each load case: shear (positive where the left
-  side is pushed up), moment (sagging positive), deflection (up positive) and
-  rotation (counter-clockwise positive).
+  side is pushed up), moment (sagging positive), deflection (up positive),
+  rotation (counter-clockwise positive) and axial force (tension positive).
 
 Loads without a `case` form one unnamed case (`None`), taken to be already
 factored. With load combinations, they are left out: they belong to no
@@ -35,10 +35,16 @@ modulus in use times the deflection, compression positive), over the beam's
 foundation stiffer in compression than in tension, but not compression only,
 needs the pycba engine: Pynite allows one spring per direction at a node.
 
-Horizontal reactions come from statics: the horizontal components of angled
-loads are carried by the first node that restrains horizontal movement (a pin,
-fixed support or rotational spring). Rollers and vertical springs are free to
-slide.
+Horizontal reactions and axial force come from statics, the same for either
+engine: the horizontal components of angled loads are carried by the first
+node that restrains horizontal movement (a pin, fixed support or rotational
+spring). Rollers and vertical springs are free to slide. The axial force at a
+section is then the sum of the horizontal loads on the side of it away from
+that node. A beam with more than one such node shares horizontal load in
+proportion to its axial stiffness and the supports' horizontal stiffness,
+which a beam scheme doesn't give, so the first takes all of it (with a
+warning). A beam with horizontal loads and no such node can't carry them: it
+raises a ValueError.
 
 Requires the `pycba` or `pynite` extra:
 `uv add "beamz9000[pycba]"` or `uv add "beamz9000[pynite]"`.
@@ -48,6 +54,7 @@ from __future__ import annotations
 
 import importlib.util
 import math
+import warnings
 from dataclasses import dataclass, field
 from typing import Any, Literal, Optional
 
@@ -61,7 +68,7 @@ MEMBER = "beam"
 UNCASED = "(no case)"
 
 Engine = Literal["auto", "pycba", "pynite"]
-Quantity = Literal["shear", "moment", "deflection", "rotation", "pressure"]
+Quantity = Literal["shear", "moment", "deflection", "rotation", "pressure", "axial"]
 
 # Sampling along the beam: evenly spaced stations plus stations either side of
 # every point load, moment and support, so jumps are captured.
@@ -213,7 +220,8 @@ def resolve_engine(engine: Engine = "pycba") -> str:
 def analyze(beam: Beam, quantities: Optional[list[str]] = None, engine: Engine = "pycba") -> AnalysisResult:
     """
     Analyses 'beam' for each of its load cases and returns the reactions and
-    the curves for 'quantities' (any of shear, moment, deflection, rotation).
+    the curves for 'quantities' (any of shear, moment, deflection, rotation,
+    pressure, axial).
 
     The model is built through the engine's tools package: `model_dict`
     writes it in that package's JSON schema and the package's `load_dict`
@@ -225,6 +233,7 @@ def analyze(beam: Beam, quantities: Optional[list[str]] = None, engine: Engine =
     supports; a spring with a stiffness then needs a real EI.
     """
     inputs = _Inputs.of(beam)
+    _warn_shared_horizontal(inputs, stacklevel=2)
     engine = _engine_for(inputs, engine)
     quantities = [q for q in (quantities or []) if inputs.has_stiffness or q not in ("deflection", "rotation")]
     if not inputs.cases:
@@ -337,6 +346,7 @@ class _Inputs:
         clash = sorted({n for c in combos.values() for n in c} & {c for c in cases if c is not None})
         if clash:
             raise ValueError(f"load combination {clash[0]!r} has the name of a load case; rename one")
+        _check_horizontal(supports, loads)
         return cls(
             nodes=[units.si(n) for n in beam.nodes],
             supports=supports,
@@ -373,6 +383,28 @@ class _Inputs:
         """The node that carries horizontal load, if any."""
         restrained = [i for i, s in enumerate(self.supports) if s.type in _HORIZONTAL_RESTRAINTS]
         return restrained[0] if restrained else None
+
+
+def _check_horizontal(supports, loads: list[_Load]) -> None:
+    """Horizontal loads need a support that restrains horizontal movement."""
+    if any(l.kind == "point" and l.horizontal for l in loads) and not any(
+            s.type in _HORIZONTAL_RESTRAINTS for s in supports):
+        raise ValueError(
+            "the beam has angled point loads, but no support restrains it horizontally "
+            "(a pin, fixed support or rotational spring), so it can't carry their horizontal components"
+        )
+
+
+def _warn_shared_horizontal(inputs: _Inputs, stacklevel: int) -> None:
+    """With two or more supports restraining horizontal movement, the first takes the horizontal load."""
+    restrained = [i for i, s in enumerate(inputs.supports) if s.type in _HORIZONTAL_RESTRAINTS]
+    if len(restrained) > 1 and any(l.kind == "point" and l.horizontal for l in inputs.loads):
+        warnings.warn(
+            f"the supports at nodes {restrained} all restrain horizontal movement; their share of the "
+            f"horizontal load depends on stiffnesses the scheme doesn't give, so the first (node "
+            f"{restrained[0]}) carries all of it",
+            stacklevel=stacklevel + 1,
+        )
 
 
 def _name(case: Optional[str]) -> str:
@@ -660,6 +692,8 @@ def _curves(model, inputs: _Inputs, quantities) -> list[Curve]:
             return np.array([getattr(member, action)(direction, xi, key) for xi in x])
 
     def values(q: str, key: str) -> np.ndarray:
+        if q == "axial":
+            return _axial(inputs, key, xs)
         if q == "shear":
             return array("shear", "Fy", key, local)
         if q == "moment":
@@ -692,6 +726,32 @@ def _curves(model, inputs: _Inputs, quantities) -> list[Curve]:
         for case, key in rows:
             y = np.asarray(shear(key) if q == "shear" else values(q, key), dtype=float)
             out.append(Curve(q, case, tuple(xs.tolist()), tuple(np.where(np.abs(y) < 1e-12, 0.0, y).tolist())))
+    return out
+
+
+def _axial(inputs: _Inputs, key: str, xs: np.ndarray) -> np.ndarray:
+    """
+    The axial force (tension positive) at 'xs' in case or force combination
+    'key', from statics: the node restraining horizontal movement carries all
+    horizontal load, so the force at a section is the sum of the rightward
+    load components beyond it (right of that node), or minus those before it
+    (left of it). At a load's own station the value is the one just left of
+    it (just right of it at the beam's start), as the engines give shear.
+    """
+    factors = inputs.all_combos.get(key, {key: 1.0})
+    loads = [(l.x1, f * l.horizontal) for l in inputs.loads if l.kind == "point" and l.horizontal
+             for f in [factors.get(_name(l.case), 0.0)] if f]
+    out = np.zeros_like(xs, dtype=float)
+    if not loads or inputs.x_restraint is None:
+        return out
+    x0, xr = inputs.nodes[0], inputs.nodes[inputs.x_restraint]
+    tol = 1e-9 * (inputs.nodes[-1] - x0)
+    at = np.where(xs > x0 + tol, xs - tol, xs + tol)  # Just left of each station.
+    for a, h in loads:
+        if a > xr + tol:
+            out += np.where((at > xr) & (at < a), h, 0.0)
+        elif a < xr - tol:
+            out -= np.where((at > a) & (at < xr), h, 0.0)
     return out
 
 

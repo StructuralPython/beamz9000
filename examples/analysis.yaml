@@ -23,8 +23,8 @@ cantilever:
   node_labels: [A, B]
   loads:
     - dist: {w: 4 kN/m, case: D}
-    - point: {p: 10 kN, loc: L, angle: 30, case: L}
-  results: [moment, shear, reactions]
+    - point: {p: 10 kN, loc: L, angle: 30, case: L}   # 5 kN of it pulls along the beam
+  results: [moment, shear, axial, reactions]
 
 on_springs:
   spans: [3000 mm, 5000 mm, 2000 mm]

@@ -106,7 +106,7 @@ _SUPPORT_ALIASES = {
     "v_spring": "spring", "vertical_spring": "spring",
     "m_spring": "rotational_spring", "rot_spring": "rotational_spring",
 }
-Diagram = Literal["moment", "shear", "deflection", "rotation", "pressure"]
+Diagram = Literal["moment", "shear", "deflection", "rotation", "pressure", "axial"]
 
 
 class _Model(BaseModel):
@@ -298,7 +298,7 @@ def _combo(value: Any) -> Any:
 COMBO_GROUPS = ("forces", "deflections")
 _GROUP_ALIASES = {"forces": "forces", "force": "forces", "deflections": "deflections", "deflection": "deflections"}
 # The group each result is enveloped over.
-QUANTITY_GROUP = {"shear": "forces", "moment": "forces", "reactions": "forces", "pressure": "forces",
+QUANTITY_GROUP = {"shear": "forces", "moment": "forces", "reactions": "forces", "pressure": "forces", "axial": "forces",
                   "deflection": "deflections", "rotation": "deflections"}
 
 
@@ -358,6 +358,8 @@ _RESULT_NAMES = {
     "rotations": ["rotation"],
     "pressure": ["pressure"],
     "soil_pressure": ["pressure"],
+    "axial": ["axial"],
+    "axial_force": ["axial"],
     "reactions": [],  # Not a diagram: sets `reactions`.
 }
 
