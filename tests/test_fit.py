@@ -66,6 +66,15 @@ def test_tall_target_moves_legend_on_top(spec):
     assert legend.bounds[2] <= drawing[2] + 1e-6
 
 
+@pytest.mark.parametrize("height, position", [(2, "right"), (3.5, "top")])
+def test_customizing_page_figures_put_the_legend_where_they_say(height, position):
+    """docs/customizing.md: gallery floor_beam fitted to 6.5 x 2 in (right) and 6.5 x 3.5 in (top)."""
+    renderer = bz.MatplotlibRenderer(width=6.5, height=height)
+    diagram = bz.beam_diagram(EXAMPLES / "gallery.yaml", beam_id="floor_beam", aspect=renderer.aspect,
+                              margin=renderer.margin, width=renderer.width_pt)
+    assert _legend_position(diagram) == position
+
+
 def test_stretch_matches_target_when_in_range(spec):
     layout = bz.Layout(legend_position="right")
     natural = _shape(bz.beam_diagram(spec, layout).bounds, 0.02)
