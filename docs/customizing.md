@@ -72,15 +72,16 @@ bz.draw("beams.yaml", "B1.png", renderer=renderer)
 Whatever space is left is shared equally on both sides, so the drawing is
 centred.
 
-The same beam, fitted to 6.5 × 2 in (legend on the right, loads squeezed):
+The `floor_beam` from the {doc}`gallery`, fitted to 6.5 × 2 in (legend on the
+right, loads squeezed):
 
-```{beam-figure} beam_scheme.yaml B1
+```{beam-figure} gallery.yaml floor_beam
 :size: 6.5 2
 ```
 
-and to 6.5 × 3.5 in (legend on top):
+and to 6.5 × 3.5 in (legend on top, so the beam draws larger):
 
-```{beam-figure} beam_scheme.yaml B1
+```{beam-figure} gallery.yaml floor_beam
 :size: 6.5 3.5
 ```
 
