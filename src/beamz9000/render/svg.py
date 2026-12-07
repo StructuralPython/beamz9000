@@ -17,7 +17,6 @@ viewer draws exactly the measured glyphs (at the cost of file size).
 from __future__ import annotations
 
 import base64
-import hashlib
 import math
 import pathlib
 from typing import Optional, Union
@@ -34,10 +33,6 @@ from beamz9000.graphics.elements import Element, Shape, Text, flatten
 _DASHES = {"solid": None, "dashed": "6 4", "dotted": "1 3", "dashdot": "6 3 1 3"}
 # Hatch characters -> line angles (degrees, y-up), as matplotlib reads them.
 _HATCH_ANGLES = {"/": [45], "\\": [-45], "-": [0], "|": [90], "x": [45, -45], "X": [45, -45], "+": [0, 90]}
-
-
-# Stands for a drawing's own id prefix until its SVG is complete.
-_ID_PREFIX = "\x00id\x00"
 
 
 def _num(v: float) -> str:
@@ -121,11 +116,7 @@ class SVGRenderer(BaseModel):
             f'height="{_num(self.height or self.width * h / w)}" viewBox="{_num(x0)} {_num(-y1)} {_num(w)} {_num(h)}">'
         )
         defs_xml = "<defs>" + style + "".join(xml for _, xml in defs.values()) + "</defs>" if (defs or style) else ""
-        out = "\n".join([head, defs_xml, *body, "</svg>"])
-        # Pattern ids are unique to the drawing, so several SVGs inline in one
-        # page (e.g. a Jupyter notebook) don't use each other's hatches.
-        tag = hashlib.sha1(out.encode("utf-8")).hexdigest()[:8]
-        return out.replace(_ID_PREFIX, f"bz{tag}-")
+        return "\n".join([head, defs_xml, *body, "</svg>"])
 
     def _shape(self, s: Shape, defs: dict, drawing_width: float, px_per_unit: float) -> list[str]:
         d, closed = path_data(s.geometry)
@@ -158,7 +149,7 @@ class SVGRenderer(BaseModel):
         key = ("hatch", s.hatch, color, s.stroke_opacity)
         if key in defs:
             return defs[key][0]
-        pid = f"{_ID_PREFIX}hatch{len(defs)}"
+        pid = f"hatch{len(defs)}"
         density = max(1, max(s.hatch.count(c) for c in set(s.hatch)))
         size = self.hatch_spacing * drawing_width / density
         lw = line_weight(0.6, line_factor(self.width_pt, self.line_scale)) * 4 / 3 / px_per_unit

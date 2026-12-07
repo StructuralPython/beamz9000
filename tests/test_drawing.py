@@ -1,5 +1,6 @@
 """draw() without a path, and jupyter_display: a Drawing that shows inline in Jupyter."""
 
+import re
 import sys
 
 import pytest
@@ -23,7 +24,7 @@ def test_draw_without_a_path_returns_a_drawing_that_shows_as_svg():
     data = _format(drawing)
     assert data["image/svg+xml"].startswith("<svg")
     assert "image/png" not in data  # One copy of the image only.
-    assert drawing.svg == data["image/svg+xml"]
+    assert drawing.svg.split(">", 1)[1] == data["image/svg+xml"].split(">", 1)[1]  # Fitted to the width.
 
 
 def test_a_matplotlib_renderer_shows_as_png():
@@ -62,15 +63,21 @@ def test_draw_with_a_path_returns_the_path(tmp_path):
     assert bz.draw(BEAM, tmp_path / "b.svg") == tmp_path / "b.svg"
 
 
-def test_two_inline_drawings_dont_share_pattern_ids():
-    import re
+def test_inline_svg_fits_the_output_width():
+    drawing = bz.draw(BEAM)
+    inline = _format(drawing)["image/svg+xml"]
+    width, height = re.search(r'<svg[^>]* width="([^"]+)" height="([^"]+)"', drawing.svg).groups()
+    head = re.match(r"<svg[^>]*>", inline).group(0)
+    assert 'width="100%"' in head and f"max-width:{width}px" in head and "height:auto" in head
+    assert f'height="{height}"' not in head and "viewBox=" in head
+    # Only the inline copy changes: the rest of the SVG, and .svg, are as drawn.
+    assert inline.split(">", 1)[1] == drawing.svg.split(">", 1)[1]
+    assert f'width="{width}"' in drawing.svg
 
+
+def test_hatch_pattern_ids_are_the_same_in_every_drawing():
     def ids(trib):
         beam = {"spans": ["4 m"], "loads": [{"pressure": {"q": "2 kPa", "trib": trib, "case": "D"}}]}
-        svg = bz.draw(beam).svg
-        found = set(re.findall(r'id="([^"]+)"', svg))
-        assert found and all(f"url(#{i})" in svg or i.startswith("bz") for i in found)
-        return found
+        return set(re.findall(r'<pattern id="([^"]+)"', bz.draw(beam).svg))
 
-    assert not ids("3 m") & ids("1.5 m")
-    assert ids("3 m") == ids("3 m")  # The same drawing: the same SVG.
+    assert ids("3 m") == ids("1.5 m") == {"hatch0"}
