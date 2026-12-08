@@ -96,9 +96,7 @@ diagram sits on a `#1e1e1e` panel the size of the block:
 
 On a page that is already dark, leave out the panel with `background: none`,
 or match the page with e.g. `background: "#202124"`. Colours set in `layout`
-win over the theme's, e.g. `layout: {ink: "#ffffff"}`. The theme's settings
-are `beamz9000.diagram.layout.DARK_THEME` (and `DARK_BACKGROUND`), for use
-with the other renderers too.
+win over the theme's, e.g. `layout: {ink: "#ffffff"}`. Outside ymprint, see {ref}`dark-theme`.
 
 (ymprint-results)=
 ## Results in the document

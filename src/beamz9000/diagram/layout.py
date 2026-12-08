@@ -107,6 +107,14 @@ class Layout(BaseModel):
         True, description="Draw positive (sagging) moment below the axis, on the tension side.",
     )
 
+    # Colour theme
+    theme: Literal["light", "dark"] = Field(
+        "light",
+        description="`dark` draws light lines and text for a dark background: DARK_THEME's "
+        "colours replace any this layout does not set itself. draw() gives a dark layout a "
+        "DARK_BACKGROUND background unless the renderer sets its own.",
+    )
+
     # Legend
     legend: bool = True
     legend_position: Literal["auto", "right", "top"] = Field(
@@ -149,3 +157,13 @@ class Layout(BaseModel):
 
     def color(self, index: int) -> str:
         return self.palette[index % len(self.palette)]
+
+
+def themed(layout: Layout) -> Layout:
+    """
+    Returns 'layout' with its theme's colours: as it is for light; for dark,
+    DARK_THEME's colours, under any the layout sets itself.
+    """
+    if layout.theme != "dark":
+        return layout
+    return layout.model_copy(update={k: v for k, v in DARK_THEME.items() if k not in layout.model_fields_set})

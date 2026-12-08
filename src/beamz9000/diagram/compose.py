@@ -30,7 +30,7 @@ from shapely.geometry import LineString, MultiLineString, MultiPolygon, Polygon
 from dataclasses import dataclass
 from typing import Optional
 
-from beamz9000.diagram.layout import Layout
+from beamz9000.diagram.layout import Layout, themed
 from beamz9000.graphics import glyphs
 from beamz9000.graphics.elements import Group, Shape, Text, group, translate
 from beamz9000.render.frame import frame
@@ -797,13 +797,17 @@ def beam_diagram(obj, layout: Optional[Layout] = None, beam_id: Optional[str] = 
     margin (× drawing width), counted in the fit. A scheme's `display.legend` sets the
     legend's placement unless 'layout' sets `legend` or `legend_position`.
 
+    With `layout.theme="dark"`, it is drawn in light lines and text for a dark
+    background (DARK_THEME's colours, under any the layout sets itself). The
+    background itself is the renderer's; see DARK_BACKGROUND.
+
     'width' is the output width in points. With it and `layout.font_size_pt`,
     the text is sized in points: the diagram is arranged again until its text
     comes out at that size in the output. Symbols (supports, arrowheads,
     legend swatches) scale with the text.
     """
     spec = as_spec(obj, beam_id)
-    layout = _scheme_legend(spec, layout or Layout())
+    layout = _scheme_legend(spec, themed(layout or Layout()))
     if width is None or layout.font_size_pt is None:
         return _arrange(spec, layout, aspect, margin)
     if width <= 0:

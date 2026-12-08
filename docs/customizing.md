@@ -97,6 +97,25 @@ Set `legend_position="right"` or `"top"` to fix the legend's place, and
 beam with `display: {legend: top}` (see {ref}`display`); a `Layout` that sets
 `legend` or `legend_position` wins over the scheme.
 
+(dark-theme)=
+## Dark theme
+
+`Layout(theme="dark")` draws for a dark background: light lines and text,
+dark beam and support fills, and load colours that read on dark grey
+(Okabe-Ito with sky blue first in place of its dark blue, and white in place
+of black):
+
+```python
+bz.draw("beams.yaml", "B1.svg", bz.Layout(theme="dark"))
+diagram = bz.beam_diagram("beams.yaml", bz.Layout(theme="dark"))
+```
+
+`draw` gives a dark layout a `#1e1e1e` background, unless the renderer sets
+its own: `bz.SVGRenderer(background=None)` leaves it transparent, for a page
+that is already dark. Colours the layout sets itself (`ink`, `palette`, ...)
+win over the theme's. The theme's colours are `bz.diagram.DARK_THEME`, and
+its background `bz.diagram.DARK_BACKGROUND`. In ymprint, see {ref}`ymprint-dark`.
+
 ## Text size in points
 
 `Layout.font_size` is a fraction of the beam length, so text grows and

@@ -43,7 +43,7 @@ from ymprint.blocks import blockstyles, content_box
 from ymprint.errors import BlockError
 
 from beamz9000.diagram import Layout, beam_diagram
-from beamz9000.diagram.layout import DARK_BACKGROUND, DARK_THEME
+from beamz9000.diagram.layout import DARK_BACKGROUND
 from beamz9000.render.reportlab import ReportLabRenderer
 from beamz9000.results import results_dict
 from beamz9000.scheme import Beam, Scheme, load_scheme, parse_scheme
@@ -120,10 +120,10 @@ class BeamBlock(BaseModel):
             raise ValueError(f"{value!r} is not a colour; write e.g. '#1e1e1e', black, or none")
         return value
 
-    def background_color(self) -> Optional[str]:
-        """The renderer's background: the one given, else the theme's (None for none)."""
+    def background_color(self, theme: str) -> Optional[str]:
+        """The renderer's background: the one given, else 'theme's (None for none)."""
         if self.background is None:
-            return DARK_BACKGROUND if self.theme == "dark" else None
+            return DARK_BACKGROUND if theme == "dark" else None
         return None if self.background.strip().lower() == "none" else self.background
 
 
@@ -354,9 +354,7 @@ def beam_block(block_key: str, block_value: Any, context: dict) -> list:
             legend = {"legend": False}
         elif block.legend is not None:
             legend = {"legend_position": block.legend}
-        # The theme's colours, under any the block's `layout` sets.
-        theme = DARK_THEME if block.theme == "dark" else {}
-        layout = Layout(**{**theme, **block.layout, "font_size_pt": block.font_size, **legend})
+        layout = Layout(**{"theme": block.theme, **block.layout, "font_size_pt": block.font_size, **legend})
     except (ValidationError, ValueError, TypeError) as err:
         raise BlockError(block_key, f"Block {block_key!r}: {_message(err)}") from err
 
@@ -365,7 +363,7 @@ def beam_block(block_key: str, block_value: Any, context: dict) -> list:
     height = block.height
     if height is not None:
         height = min(height, box["height"])
-    background = block.background_color()
+    background = block.background_color(layout.theme)
     renderer = ReportLabRenderer(width=width, height=height, background=background)
     diagram = _diagram(spec, layout, renderer)
     if height is None:
