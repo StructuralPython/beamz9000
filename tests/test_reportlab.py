@@ -174,6 +174,14 @@ def test_background(tmp_path, value, background):
     assert _block_parts(tmp_path, value).renderer.background == background
 
 
+def test_block_theme_from_its_layout(tmp_path):
+    from beamz9000.diagram.layout import DARK_BACKGROUND
+
+    flowable = _block_parts(tmp_path, {"layout": {"theme": "dark"}})
+    assert flowable.renderer.background == DARK_BACKGROUND
+    assert "black" not in _colors(flowable)
+
+
 def test_block_layout_overrides_the_theme(tmp_path):
     flowable = _block_parts(tmp_path, {"theme": "dark", "layout": {"ink": "#ffcc00"}})
     assert "#ffcc00" in _colors(flowable)
