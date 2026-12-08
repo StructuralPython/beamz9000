@@ -67,6 +67,8 @@ one-beam {class}`~beamz9000.scheme.Scheme`.
 | `font_size` | `9` | Text size, in points. Supports, arrowheads and legend swatches scale with it. |
 | `legend` | | `auto`, `right`, `top` or `none`. Without it, the scheme's `display: {legend: ...}`, else `auto`. |
 | `caption` | | A caption under the diagram, in the report's image caption style. |
+| `theme` | `light` | `dark` draws light lines and text on a dark grey panel (see {ref}`ymprint-dark`). |
+| `background` | | The colour behind the diagram, e.g. `"#000"`, or `none`. Without it, none for `light` and `#1e1e1e` for `dark`. |
 | `environment` | `structural` | The forallpeople environment for an inline beam. |
 | `namespace` | the beam's id | The variable the analysis results go in (see {ref}`ymprint-results`). |
 | `layout` | | Any other {class}`~beamz9000.diagram.layout.Layout` setting, e.g. `{palette: ["#000", "#c00"]}`. |
@@ -77,6 +79,26 @@ Mistakes are reported as ymprint block errors that name the block, e.g.
 While writing, `- _help: _beam` (ymprint 0.17.3 and later) shows every key, the
 values it takes and an example with every key over the page in `ym live`. The
 same text is {func}`~beamz9000.ymprint.beam_block`'s docstring.
+
+(ymprint-dark)=
+### Dark mode
+
+`theme: dark` draws the diagram for a dark background: light ink, dark beam
+and support fills, and a load palette that reads on dark grey (Okabe-Ito with
+sky blue first in place of its dark blue, and white in place of black). The
+diagram sits on a `#1e1e1e` panel the size of the block:
+
+```yaml
+  - _beam_b1:
+      scheme: beams.yaml
+      theme: dark
+```
+
+On a page that is already dark, leave out the panel with `background: none`,
+or match the page with e.g. `background: "#202124"`. Colours set in `layout`
+win over the theme's, e.g. `layout: {ink: "#ffffff"}`. The theme's settings
+are `beamz9000.diagram.layout.DARK_THEME` (and `DARK_BACKGROUND`), for use
+with the other renderers too.
 
 (ymprint-results)=
 ## Results in the document

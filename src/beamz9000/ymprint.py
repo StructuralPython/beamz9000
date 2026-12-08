@@ -10,6 +10,7 @@ searchable text, sized to the space the document gives it::
           beam: B1               # which beam, if the file has several
           height: 60 mm          # optional; the diagram fills width x height
           caption: Beam B1 loading
+          theme: dark            # optional; light lines and text on a dark background
 
 or with the beam written inline (quantities need no `_environment`; the
 "structural" environment is used)::
@@ -42,6 +43,7 @@ from ymprint.blocks import blockstyles, content_box
 from ymprint.errors import BlockError
 
 from beamz9000.diagram import Layout, beam_diagram
+from beamz9000.diagram.layout import DARK_BACKGROUND, DARK_THEME
 from beamz9000.render.reportlab import ReportLabRenderer
 from beamz9000.results import results_dict
 from beamz9000.scheme import Beam, Scheme, load_scheme, parse_scheme
@@ -90,6 +92,14 @@ class BeamBlock(BaseModel):
         None, description="Legend placement. Without it, the scheme's `display.legend`, else auto.",
     )
     caption: Optional[str] = None
+    theme: Literal["light", "dark"] = Field(
+        "light", description="`dark` draws light lines and text on a dark background.",
+    )
+    background: Optional[str] = Field(
+        None,
+        description="The colour behind the diagram, or `none`. Without it, none for the light "
+        "theme and dark grey for the dark theme.",
+    )
     namespace: Optional[str] = Field(
         None,
         description="The variable the analysis results are put in; the beam's id if not given.",
@@ -100,6 +110,21 @@ class BeamBlock(BaseModel):
     @classmethod
     def _height(cls, value):
         return None if value is None else to_points(value)
+
+    @field_validator("background")
+    @classmethod
+    def _background(cls, value):
+        from matplotlib.colors import is_color_like
+
+        if value is not None and value.strip().lower() != "none" and not is_color_like(value):
+            raise ValueError(f"{value!r} is not a colour; write e.g. '#1e1e1e', black, or none")
+        return value
+
+    def background_color(self) -> Optional[str]:
+        """The renderer's background: the one given, else the theme's (None for none)."""
+        if self.background is None:
+            return DARK_BACKGROUND if self.theme == "dark" else None
+        return None if self.background.strip().lower() == "none" else self.background
 
 
 def beam_block(block_key: str, block_value: Any, context: dict) -> list:
@@ -134,6 +159,11 @@ def beam_block(block_key: str, block_value: Any, context: dict) -> list:
               Default: the beam's `display: legend`, else auto.
           caption: str
               Text under the diagram.
+          theme: light | dark = light
+              dark: light lines and text on a dark grey panel.
+          background: colour | none
+              Behind the diagram, e.g. "#1e1e1e". Default: none
+              for light, dark grey for dark.
           namespace: str
               The variable the analysis results go in. Default:
               the id of the beam (inline: its `id`, else the id
@@ -299,8 +329,10 @@ def beam_block(block_key: str, block_value: Any, context: dict) -> list:
             font_size: 8
             legend: right            # wins over display: legend
             caption: Beam B1, factored loads
+            theme: dark
+            background: "#1e1e1e"    # the dark theme's default
             namespace: b1
-            layout: {palette: ["#000000", "#cc3311", "#0077bb"]}
+            layout: {palette: ["#ffffff", "#ee7733", "#33bbee"]}
 
           Or from a file:  _beam: {scheme: beams.yaml, beam: B1}
 
@@ -322,7 +354,9 @@ def beam_block(block_key: str, block_value: Any, context: dict) -> list:
             legend = {"legend": False}
         elif block.legend is not None:
             legend = {"legend_position": block.legend}
-        layout = Layout(**{**block.layout, "font_size_pt": block.font_size, **legend})
+        # The theme's colours, under any the block's `layout` sets.
+        theme = DARK_THEME if block.theme == "dark" else {}
+        layout = Layout(**{**theme, **block.layout, "font_size_pt": block.font_size, **legend})
     except (ValidationError, ValueError, TypeError) as err:
         raise BlockError(block_key, f"Block {block_key!r}: {_message(err)}") from err
 
@@ -331,13 +365,14 @@ def beam_block(block_key: str, block_value: Any, context: dict) -> list:
     height = block.height
     if height is not None:
         height = min(height, box["height"])
-    renderer = ReportLabRenderer(width=width, height=height)
+    background = block.background_color()
+    renderer = ReportLabRenderer(width=width, height=height, background=background)
     diagram = _diagram(spec, layout, renderer)
     if height is None:
         # Natural height, unless that takes too much of the page.
         limit = box["height"] * block.max_height_ratio
         if renderer.size(diagram)[1] > limit:
-            renderer = ReportLabRenderer(width=width, height=limit)
+            renderer = ReportLabRenderer(width=width, height=limit, background=background)
             diagram = _diagram(spec, layout, renderer)
 
     rows = [[renderer.flowable(diagram)]]
