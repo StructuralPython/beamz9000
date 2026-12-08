@@ -21,7 +21,7 @@ from beamz9000.render import MatplotlibRenderer, SVGRenderer
 from beamz9000.scheme import Beam, Scheme, load_scheme, parse_beam, parse_scheme
 from beamz9000.spec import BeamSpec, from_scheme
 
-__version__ = "0.10.0"  # flit builds the package with this version; bump it for a release.
+__version__ = "0.11.0"  # flit builds the package with this version; bump it for a release.
 
 
 def draw(obj, path: Optional[Union[str, pathlib.Path]] = None, layout: Optional[Layout] = None,

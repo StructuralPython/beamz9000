@@ -24,6 +24,18 @@ OKABE_ITO = [
     "#000000",  # black
 ]
 
+# Layout settings for a diagram drawn on a dark background (DARK_BACKGROUND):
+# light ink, dark fills, and Okabe-Ito without its blue, which is too dark to
+# read there (sky blue comes first instead), with white in place of black.
+DARK_THEME = {
+    "ink": "#e6e6e6",
+    "beam_fill": "#3a3a3a",
+    "support_fill": "#4d4d4d",
+    "result_axis_color": "#8c8c8c",
+    "palette": ["#56B4E9", "#D55E00", "#009E73", "#CC79A7", "#E69F00", "#F0E442", "#ffffff"],
+}
+DARK_BACKGROUND = "#1e1e1e"
+
 
 # The proportions a fit stretches to change a diagram's aspect ratio: the load
 # strata and result diagrams only, so supports, dimensions and text keep their

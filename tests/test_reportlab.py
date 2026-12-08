@@ -127,7 +127,68 @@ def test_tall_diagram_is_limited_to_the_page(tmp_path):
     assert table._cellvalues[0][0].height == pytest.approx(300 * 0.6)
 
 
+def _block_parts(tmp_path, value: dict):
+    """The block's diagram flowable for 'value' (an inline overhang beam plus options)."""
+    from beamz9000.ymprint import beam_block
+
+    beam = bz.load_scheme(EXAMPLES / "gallery.yaml")["overhang"]
+    context = {"frames": {"all_pages": {"width": 400, "height": 600}}, "base_dir": str(tmp_path)}
+    (table,) = beam_block("_beam", {"beam": beam, "height": 150, **value}, context)
+    return table._cellvalues[0][0]
+
+
+def _colors(flowable) -> set[str]:
+    from beamz9000.graphics.elements import Shape, flatten
+
+    out = set()
+    for leaf in flatten(flowable.element):
+        if isinstance(leaf, Shape):
+            out |= {leaf.stroke_color, leaf.fill_color}
+        else:
+            out.add(leaf.fill_color)
+    return out - {None}
+
+
+def test_light_theme_is_the_default(tmp_path):
+    flowable = _block_parts(tmp_path, {})
+    assert flowable.renderer.background is None
+    assert "black" in _colors(flowable)
+
+
+def test_dark_theme(tmp_path):
+    from beamz9000.diagram.layout import DARK_BACKGROUND, DARK_THEME
+
+    flowable = _block_parts(tmp_path, {"theme": "dark"})
+    assert flowable.renderer.background == DARK_BACKGROUND
+    colors = _colors(flowable)
+    assert DARK_THEME["ink"] in colors and DARK_THEME["support_fill"] in colors
+    assert not colors & {"black", "#000000"}
+
+
+@pytest.mark.parametrize("value, background", [
+    ({"theme": "dark", "background": "none"}, None),
+    ({"theme": "dark", "background": "#000"}, "#000"),
+    ({"background": "ivory"}, "ivory"),
+])
+def test_background(tmp_path, value, background):
+    assert _block_parts(tmp_path, value).renderer.background == background
+
+
+def test_block_layout_overrides_the_theme(tmp_path):
+    flowable = _block_parts(tmp_path, {"theme": "dark", "layout": {"ink": "#ffcc00"}})
+    assert "#ffcc00" in _colors(flowable)
+
+
+def test_dark_theme_renders(tmp_path):
+    data = _render(tmp_path, {"Beams": [
+        {"_beam_b1": {"scheme": "beam_scheme.yaml", "theme": "dark", "caption": "Dark B1"}},
+    ]})
+    assert "15 kN" in _all_text(data) and "Dark B1" in _all_text(data)
+
+
 @pytest.mark.parametrize("value, message", [
+    ({"beam": {"spans": ["3 m"]}, "theme": "dim"}, "theme"),
+    ({"beam": {"spans": ["3 m"]}, "background": "notacolour"}, "not a colour"),
     ({}, "give a `scheme` file"),
     ({"scheme": "missing.yaml"}, "not found"),
     ({"beam": {"spans": ["3 m"], "loads": [{"point": {"p": "1 kN", "loc": "9 m"}}]}}, "off the beam"),
