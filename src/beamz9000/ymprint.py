@@ -34,9 +34,9 @@ from __future__ import annotations
 
 import pathlib
 import re
-from typing import Any, Literal, Optional, Union
+from typing import Annotated, Any, Literal, Optional, Union
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, WithJsonSchema, field_validator
 from reportlab.platypus import Paragraph, Table, TableStyle
 from ymprint import Ymprint
 from ymprint.blocks import blockstyles, content_box
@@ -44,6 +44,7 @@ from ymprint.errors import BlockError
 
 from beamz9000.diagram import Layout, beam_diagram
 from beamz9000.diagram.layout import DARK_BACKGROUND, DARK_THEME
+from beamz9000.json_schema import beam_schema
 from beamz9000.render.reportlab import ReportLabRenderer
 from beamz9000.results import results_dict
 from beamz9000.scheme import Beam, Scheme, load_scheme, parse_scheme
@@ -71,40 +72,56 @@ class BeamBlock(BaseModel):
 
     model_config = ConfigDict(extra="forbid", arbitrary_types_allowed=True)
 
-    scheme: Optional[str] = Field(None, description="A scheme file, relative to the document.")
-    beam: Any = Field(
+    scheme: Optional[str] = Field(
+        None, description="A scheme file, relative to the document. Live mode re-renders when it changes.",
+    )
+    # For editors: the id of a beam in `scheme`, or the beam itself as written.
+    beam: Annotated[Any, WithJsonSchema({
+        "if": {"type": "object"}, "then": beam_schema(inline=True), "else": {"type": "string"},
+    })] = Field(
         None,
-        description="With `scheme`, the id of the beam to draw. Without it, the beam itself: a "
-        "mapping in the scheme format, or a Beam, BeamSpec or Scheme passed in as a $variable.",
+        description="With `scheme`: the id of the beam to draw (needed when the file has several). "
+        "Without it: the beam itself, as a mapping of BEAM KEYS, or a Beam, BeamSpec or one-beam "
+        "Scheme passed as a $var.",
     )
     environment: str = Field("structural", description="The forallpeople environment for an inline beam.")
-    width_ratio: float = Field(1.0, gt=0, le=1, description="Width, as a fraction of the space available.")
-    height: Optional[float] = Field(
-        None, description="Height, e.g. 60 mm. Without it, the height follows the diagram's shape.",
+    width_ratio: float = Field(1.0, gt=0, le=1, description="Width, as a fraction of the content width (0 to 1).")
+    height: Annotated[Optional[float], WithJsonSchema({
+        "type": ["number", "string", "null"],
+        "pattern": _LENGTH.pattern,
+        "patternErrorMessage": "A length: e.g. 60 mm, 2.5 in, 180 pt, or a number of points.",
+        "description": "e.g. 60 mm, 2.5 in, 180 pt; a plain number is points.",
+    })] = Field(
+        None, description="e.g. 60 mm, 2.5 in, 180 pt (a plain number is points). The diagram is "
+        "fitted to width x height. Without it, the height follows the diagram's shape.",
     )
     max_height_ratio: float = Field(
         0.6, gt=0, le=1,
-        description="Without a height: the most of the available height the diagram may take "
-        "before it is fitted to that height instead.",
+        description="Without `height`: the most of the content height (0 to 1) the diagram may "
+        "take before it is fitted to it.",
     )
     font_size: float = Field(9.0, gt=0, description="Text size, in points.")
     legend: Optional[Literal["auto", "right", "top", "none"]] = Field(
-        None, description="Legend placement. Without it, the scheme's `display.legend`, else auto.",
+        None, description="auto, right, top or none. Default: the beam's `display: legend`, else auto.",
     )
-    caption: Optional[str] = None
+    caption: Optional[str] = Field(None, description="Text under the diagram.")
     theme: Literal["light", "dark"] = Field(
-        "light", description="`dark` draws light lines and text on a dark background.",
+        "light", description="light or dark: dark draws light lines and text on a dark grey panel.",
     )
     background: Optional[str] = Field(
         None,
-        description="The colour behind the diagram, or `none`. Without it, none for the light "
-        "theme and dark grey for the dark theme.",
+        description="The colour behind the diagram, e.g. \"#1e1e1e\", or none. Default: none for "
+        "light, dark grey for dark.",
     )
     namespace: Optional[str] = Field(
         None,
-        description="The variable the analysis results are put in; the beam's id if not given.",
+        description="The variable the analysis results go in. Default: the id of the beam (inline: "
+        "its `id`, else the id in the block key, e.g. b1 for _beam_b1).",
     )
-    layout: dict = Field(default_factory=dict, description="Any other diagram Layout settings.")
+    layout: dict = Field(
+        default_factory=dict,
+        description='Any other diagram Layout setting, e.g. {palette: ["#000", "#c00"], reactions: false}.',
+    )
 
     @field_validator("height", mode="before")
     @classmethod
@@ -131,46 +148,9 @@ def beam_block(block_key: str, block_value: Any, context: dict) -> list:
     """
     A beam's free-body diagram, drawn from a beamz9000 scheme.
 
-    The keys, the values they take, and an example with every key::
-
-        BLOCK KEYS   Give `scheme` (a file), or `beam` alone.
-
-          scheme: str
-              A scheme file, relative to the document. Live mode
-              re-renders when it changes.
-          beam: str | mapping | $var
-              With `scheme`: the id of the beam to draw (needed
-              when the file has several). Without it: the beam
-              itself, as a mapping of BEAM KEYS, or a Beam,
-              BeamSpec or one-beam Scheme passed as a $var.
-          environment: str = structural
-              The forallpeople environment for an inline beam.
-          width_ratio: float, 0 to 1 = 1.0
-              Width, as a fraction of the content width.
-          height: length
-              e.g. 60 mm, 2.5 in, 180 pt (a plain number is
-              points). The diagram is fitted to width x height.
-          max_height_ratio: float, 0 to 1 = 0.6
-              Without `height`: the most of the content height
-              the diagram may take before it is fitted to it.
-          font_size: float = 9
-              Text size, in points.
-          legend: auto | right | top | none
-              Default: the beam's `display: legend`, else auto.
-          caption: str
-              Text under the diagram.
-          theme: light | dark = light
-              dark: light lines and text on a dark grey panel.
-          background: colour | none
-              Behind the diagram, e.g. "#1e1e1e". Default: none
-              for light, dark grey for dark.
-          namespace: str
-              The variable the analysis results go in. Default:
-              the id of the beam (inline: its `id`, else the id
-              in the block key, e.g. b1 for _beam_b1).
-          layout: mapping
-              Any other diagram Layout setting, e.g.
-              {palette: ["#000", "#c00"], reactions: false}.
+    The block's own keys (scheme, beam, height, caption, ...)
+    are listed after this text by `_help: _beam`. Here: the
+    keys of a beam, its loads, its results, and an example::
 
         BEAM KEYS   Under `beam:`, or one beam in a scheme file.
 
@@ -382,6 +362,11 @@ def beam_block(block_key: str, block_value: Any, context: dict) -> list:
     table = Table(rows, colWidths=[width])
     table.setStyle(TableStyle([("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0)]))
     return [table]
+
+
+# ymprint (0.18 and later) checks a `_beam` value against BeamBlock before the block
+# runs, and describes it in its editor schema and in `_help: _beam`.
+beam_block.ym_schema = BeamBlock
 
 
 def register(app: Ymprint, code: str = BLOCK_CODE, *, override: bool = False) -> None:

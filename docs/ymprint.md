@@ -76,9 +76,37 @@ one-beam {class}`~beamz9000.scheme.Scheme`.
 Mistakes are reported as ymprint block errors that name the block, e.g.
 `Block '_beam_c1': load 1 (point) at 9 m is off the beam (length 3 m)`.
 
-While writing, `- _help: _beam` (ymprint 0.17.3 and later) shows every key, the
-values it takes and an example with every key over the page in `ym live`. The
-same text is {func}`~beamz9000.ymprint.beam_block`'s docstring.
+While writing, `- _help: _beam` shows over the page in `ym live`: first
+{func}`~beamz9000.ymprint.beam_block`'s docstring (the keys of a beam, its loads and
+results, and an example with every key), then the block's own keys from
+{class}`~beamz9000.ymprint.BeamBlock`, with their defaults (ymprint 0.19 and later).
+
+### Checking as you type
+
+With ymprint 0.19 or later, ymprint checks each `_beam` value before the block runs,
+and its editor schema describes the block: `ym schema`, or the `ym.schema.json` that
+`ymproj add` writes into a project (see ymprint's
+[Editor support](https://ymprint.structuralpython.com/guide/editor-support.html)). An
+editor such as VS Code then flags a misspelt key, an unknown load type, support or
+result name, or a `height` that isn't a length, both in the block's own keys and in an
+inline `beam:`, and suggests the keys as you write.
+
+For scheme files, {func}`beamz9000.json_schema.scheme_schema` returns the same checks
+as a JSON Schema. Write it to a file and point the editor at it:
+
+```python
+import json
+from beamz9000.json_schema import scheme_schema
+
+pathlib.Path("beamz9000.schema.json").write_text(json.dumps(scheme_schema(), indent=2))
+```
+
+```yaml
+# yaml-language-server: $schema=beamz9000.schema.json
+_environment: structural
+B1:
+  spans: [4.5 m, 2.5 m]
+```
 
 (ymprint-dark)=
 ### Dark mode
