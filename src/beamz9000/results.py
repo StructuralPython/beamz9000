@@ -8,9 +8,14 @@ variables under the beam's name)::
       "units": {"force": "kN", "moment": "kN·m", "deflection": "mm", "rotation": "rad", "x": "m"},
       "cases": ["D", "L"],
       "combos": {"forces": ["ULS1", "ULS2"], "deflections": ["SLS"]},
-      "reactions": {"A": {"D": {"Fy": 9.6, "Mz": 0.0, "Fx": 0.0}, ..., "max": {...}, "min": {...}}},
+      "reactions": {
+        "max": [{"Fy": 40.1, "Mz": 0.0, "Fx": 0.0}, ...],     # one per support, in node order
+        "min": [{...}, ...],
+        "by_node": [{"D": {"Fy": 9.6, "Mz": 0.0, "Fx": 0.0}, "ULS1": {...}, ...}, ...],
+        "envelopes": {"Uplift": {"max": [...], "min": [...]}},
+      },
       "moment": {"ULS1": {"max": 21.5, "x_max": 4.2, "min": -12.6, "x_min": 1.6}, ...,
-                 "envelope": {...}},
+                 "envelope": {...}, "envelopes": {"Pattern": {...}}},
       "model": <the analysed CBAModel or FEModel3D>
     }
 
@@ -18,13 +23,19 @@ variables under the beam's name)::
   own consistent units. A beam's `results: units` (force, deflection,
   force_distance) picks them instead of the scheme's. A beam on a foundation adds `pressure` (e.g. kPa, or
   kN/m for a foundation without a `width`).
-- Supports are keyed by their node label, or `N0`, `N1`, ... without one.
-  Loads without a case are under `uncased`.
+- Reactions are lists with one entry per support, left to right:
+  `reactions.max[0].Fy` is the first support's largest factored Fy and
+  `reactions.by_node[0].D.Fy` its Fy in case D. Loads without a case are
+  under `uncased`.
 - Each result asked for under `results` (shear, moment, deflection, rotation,
   pressure, axial)
   lists each load case, or, when its group has load combinations, each
-  combination plus their `envelope`. Reactions list each case, each force
-  combination, and their `max` and `min`.
+  combination plus their `envelope`. Reactions list each case and each force
+  combination under `by_node`, and their `max` and `min`.
+- Each of the beam's named `envelopes` that applies to a result (its
+  combinations are force combinations for shear, moment, reactions,
+  pressure and axial; deflection combinations for deflection and rotation)
+  is under that result's `envelopes`, by name.
 - Everything but `model` is plain numbers, strings, lists and dicts.
 """
 
@@ -59,18 +70,27 @@ def results_dict(beam: Beam, result: AnalysisResult) -> dict:
     def x(v: float) -> float:
         return _tidy(v / units.RESULT_UNITS["length"][x_unit]) if x_unit else _tidy(v)
 
-    labels = beam.labels or []
-    node_key = lambda i: (labels[i] if i < len(labels) and labels[i] else f"N{i}")
-    reactions: dict[str, dict] = {}
+    supports = sorted({r.node for r in result.reactions})
+    reactions: dict = {"by_node": [{} for _ in supports]}
     for r in result.reactions:
-        reactions.setdefault(node_key(r.node), {})[_key(r.case)] = {
+        reactions["by_node"][supports.index(r.node)][_key(r.case)] = {
             "Fy": value(r.fy, "force"), "Mz": value(r.mz, "moment"), "Fx": value(r.fx, "force"),
         }
-    for env in result.reaction_envelopes():
-        node = reactions.setdefault(node_key(env.node), {})
-        for i, role in enumerate(("max", "min")):
-            node[role] = {"Fy": value(env.fy[i], "force"), "Mz": value(env.mz[i], "moment"),
-                          "Fx": value(env.fx[i], "force")}
+
+    def extremes(envs) -> dict:
+        out = {"max": [None] * len(supports), "min": [None] * len(supports)}
+        for env in envs:
+            for i, role in enumerate(("max", "min")):
+                out[role][supports.index(env.node)] = {
+                    "Fy": value(env.fy[i], "force"), "Mz": value(env.mz[i], "moment"),
+                    "Fx": value(env.fx[i], "force")}
+        return out
+
+    if result.combos_for("reactions"):
+        reactions.update(extremes(result.reaction_envelopes()))
+    named = result.named_envelopes("reactions")
+    if named:
+        reactions["envelopes"] = {name: extremes(result.reaction_envelopes(name)) for name in named}
 
     out = {
         "engine": result.engine,
@@ -96,6 +116,14 @@ def results_dict(beam: Beam, result: AnalysisResult) -> dict:
             hi = _extremes(envelope.x, envelope.max, lambda v: value(v, kind_of[q]), x)
             lo = _extremes(envelope.x, envelope.min, lambda v: value(v, kind_of[q]), x)
             entry["envelope"] = {"max": hi["max"], "x_max": hi["x_max"], "min": lo["min"], "x_min": lo["x_min"]}
+        for name in result.named_envelopes(q):
+            env = result.envelope(q, name)
+            if env is None:
+                continue
+            hi = _extremes(env.x, env.max, lambda v: value(v, kind_of[q]), x)
+            lo = _extremes(env.x, env.min, lambda v: value(v, kind_of[q]), x)
+            entry.setdefault("envelopes", {})[name] = {
+                "max": hi["max"], "x_max": hi["x_max"], "min": lo["min"], "x_min": lo["x_min"]}
         out[q] = entry
     out["model"] = result.model
     return out

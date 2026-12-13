@@ -44,7 +44,7 @@ def test_help_example_renders(tmp_path):
 
     body = textwrap.indent(_example(), "    ").lstrip()
     src = tmp_path / "doc.yaml"
-    src.write_text(f"Everything:\n  - {body}\n  - \"A: {{{{ b1.reactions.A.max.Fy | round(1) }}}} {{{{ b1.units.force }}}}\"\n")
+    src.write_text(f"Everything:\n  - {body}\n  - \"A: {{{{ b1.reactions.max[0].Fy | round(1) }}}} {{{{ b1.units.force }}}}\"\n")
     out = tmp_path / "out.pdf"
     app.render(src, out, base_dir=tmp_path, discover_config=False)
     text = "".join(p.get_text() for p in pymupdf.open(out))

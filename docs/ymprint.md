@@ -76,9 +76,37 @@ one-beam {class}`~beamz9000.scheme.Scheme`.
 Mistakes are reported as ymprint block errors that name the block, e.g.
 `Block '_beam_c1': load 1 (point) at 9 m is off the beam (length 3 m)`.
 
-While writing, `- _help: _beam` (ymprint 0.17.3 and later) shows every key, the
-values it takes and an example with every key over the page in `ym live`. The
-same text is {func}`~beamz9000.ymprint.beam_block`'s docstring.
+While writing, `- _help: _beam` shows over the page in `ym live`: first
+{func}`~beamz9000.ymprint.beam_block`'s docstring (the keys of a beam, its loads and
+results, and an example with every key), then the block's own keys from
+{class}`~beamz9000.ymprint.BeamBlock`, with their defaults (ymprint 0.19 and later).
+
+### Checking as you type
+
+With ymprint 0.19 or later, ymprint checks each `_beam` value before the block runs,
+and its editor schema describes the block: `ym schema`, or the `ym.schema.json` that
+`ymproj add` writes into a project (see ymprint's
+[Editor support](https://ymprint.structuralpython.com/guide/editor-support.html)). An
+editor such as VS Code then flags a misspelt key, an unknown load type, support or
+result name, or a `height` that isn't a length, both in the block's own keys and in an
+inline `beam:`, and suggests the keys as you write.
+
+For scheme files, {func}`beamz9000.json_schema.scheme_schema` returns the same checks
+as a JSON Schema. Write it to a file and point the editor at it:
+
+```python
+import json
+from beamz9000.json_schema import scheme_schema
+
+pathlib.Path("beamz9000.schema.json").write_text(json.dumps(scheme_schema(), indent=2))
+```
+
+```yaml
+# yaml-language-server: $schema=beamz9000.schema.json
+_environment: structural
+B1:
+  spans: [4.5 m, 2.5 m]
+```
 
 (ymprint-dark)=
 ### Dark mode
@@ -112,7 +140,7 @@ Beam B1:
       scheme: analysis.yaml
       beam: factored_floor_beam
       namespace: fb
-  - "The largest reaction at B is {{ fb.reactions.B.max.Fy | round(1) }} {{ fb.units.force }}."
+  - "The largest reaction at B is {{ fb.reactions.max[1].Fy | round(1) }} {{ fb.units.force }}."
 ```
 
 The values are in the units the scheme uses, or those its
@@ -126,9 +154,9 @@ The values are in the units the scheme uses, or those its
   "cases": ["D", "L"],
   "combos": {"forces": ["ULS1", "ULS2", "ULS3"], "deflections": ["SLS"]},
   "reactions": {
-    "A": {"D": {"Fy": 9.6, "Mz": 0.0, "Fx": 0.0}, "L": {...}, "ULS1": {...}, ...,
-          "max": {"Fy": 26.9, ...}, "min": {...}},
-    ...
+    "max": [{"Fy": 26.9, "Mz": 0.0, "Fx": 0.0}, {...}, ...],   # one per support, left to right
+    "min": [{...}, ...],
+    "by_node": [{"D": {"Fy": 9.6, ...}, "L": {...}, "ULS1": {...}, ...}, ...],
   },
   "shear": {"ULS1": {"max": ..., "x_max": ..., "min": ..., "x_min": ...}, ..., "envelope": {...}},
   "moment": {...},
@@ -137,13 +165,18 @@ The values are in the units the scheme uses, or those its
 }
 ```
 
-- Supports are keyed by their node label, or `N0`, `N1`, ... without one.
-  Loads without a `case` are under `uncased`.
+- Reactions are lists with one entry per support, left to right (free
+  nodes have none): `reactions.max[1].Fy` is the second support's largest
+  factored Fy, `reactions.by_node[1].D.Fy` its Fy in case D. `max` and `min`
+  are there when the beam has force combinations. Loads without a `case` are
+  under `uncased`.
 - Each result asked for lists each load case, or, when its group has load
   combinations, each combination and their `envelope`, as `max` and `min`
   with where along the beam they occur (`x_max`, `x_min`). Moment is positive
-  sagging. Reactions list each case, each force combination, then their `max`
-  and `min`.
+  sagging.
+- Each of the beam's named `envelopes` (see {ref}`named-envelopes`) is under
+  the results it applies to, by name: `deflection.envelopes.Total.min`, and
+  for force envelopes `reactions.envelopes.Uplift.min[0].Fy`.
 - `units` is null for a scheme in plain numbers.
 
 ### Exporting the results and the model
@@ -173,7 +206,7 @@ later):
 ```yaml
 _export:
   fb_model: $fb.model
-  Fy_max_B: $fb.reactions.B.max.Fy
+  Fy_max_B: $fb.reactions.max[1].Fy
 ```
 
 The results come from {func}`beamz9000.results.results_dict`, which can be

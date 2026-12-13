@@ -80,6 +80,15 @@ pynite-tools otherwise. Both engines give the same results.
   loads and none of them can't carry the horizontal components, and raises an
   error.
 - A beam on a `foundation` needs its EI. See {ref}`foundations`.
+- [`sections`](scheme.md#sections) vary the stiffness along the beam (a
+  haunch, a taper, a step). pycba analyses each span with a non-prismatic
+  element whose EI follows the sections exactly, a cubic for a taper in depth.
+  `engine: auto` picks pycba; Pynite is refused. A beam with sections can't be
+  written by `model_dict` yet, as pycba-tools' JSON has no varying EI.
+- `g` and `a` (shear modulus and shear area), or `ga`, add shear
+  deformation: the pycba engine then uses Timoshenko elements. Give either
+  `ga` or both `g` and `a`. The pynite engine ignores them, with a warning;
+  `engine: auto` picks pycba. pycba can't combine them with a foundation.
 
 (load-combinations)=
 ## Load combinations
@@ -123,6 +132,39 @@ load_combos:              # or one set per group of results
 
 ```{beam-figure} analysis.yaml factored_floor_beam
 :size: 6.5 5.6
+```
+
+(named-envelopes)=
+## Named envelopes
+
+`envelopes` names sets of combinations to envelope on their own, such as the
+total and live load deflections a serviceability check compares with
+different limits, or an uplift envelope beside the pattern loading:
+
+```yaml
+envelopes:
+  Total: [SLS1, SLS2, SLS3]
+  Live: [LL1, LL2]
+```
+
+- An envelope's combinations must all be in one group. Force combinations
+  give shear, moment, reactions, pressure and axial envelopes; deflection
+  combinations give deflection and rotation envelopes.
+- A diagram with named envelopes draws each one's max and min curves in its
+  own colour, with a legend key, in place of the envelope over the whole
+  group. The drawn reactions keep the whole group's max and min.
+- Each is in the results under its name (see {ref}`ymprint-results`), and the
+  group's `envelope` is still there.
+- Every combination an envelope names is analysed, even one left out of
+  `results: combos`. An envelope may not share a load case's name.
+
+```{literalinclude} ../examples/analysis.yaml
+:language: yaml
+:start-at: "deflection_envelopes:"
+```
+
+```{beam-figure} analysis.yaml deflection_envelopes
+:size: 6.5 4.2
 ```
 
 (foundations)=

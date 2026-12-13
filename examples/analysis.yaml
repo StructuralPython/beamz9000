@@ -78,3 +78,30 @@ on_foundation:
     - point: {p: 400 kN, loc: 1200 mm, case: D}
     - dist: {mag1: 10 kN/m, mag2: 30 kN/m, x1: 2000 mm, x2: 6000 mm, case: D}
   results: [pressure, deflection, moment, shear]
+
+# Named envelopes and shear deformation: `envelopes` draws and reports each
+# named set of combinations on its own, here the total and live load
+# deflections a serviceability check compares with L/360 and L/480. `g` and
+# `a` (or `ga`) make pycba's elements Timoshenko, adding shear deflection.
+deflection_envelopes:
+  spans: [4800 mm, 3600 mm]
+  e: 9.5 GPa
+  i: 228e6 mm**4                    # 2-ply 38x286 joist
+  g: 0.6 GPa
+  a: 18000 mm**2                    # 5/6 of 2 x 38 x 286, for shear
+  node_labels: auto
+  loads:
+    - dist: {w: 1.2 kN/m, case: D}
+    - dist: {w: 2.4 kN/m, case: L, x1: 0 mm, x2: 4800 mm}
+    - dist: {w: 2.4 kN/m, case: L2, x1: 4800 mm, x2: 8400 mm}
+  load_combos:
+    deflections:
+      - SLS1: {D: 1.0, L: 1.0}
+      - SLS2: {D: 1.0, L2: 1.0}
+      - SLS3: {D: 1.0, L: 1.0, L2: 1.0}
+      - LL1: {L: 1.0}
+      - LL2: {L2: 1.0}
+  envelopes:
+    Total: [SLS1, SLS2, SLS3]
+    Live: [LL1, LL2]
+  results: [deflection]
