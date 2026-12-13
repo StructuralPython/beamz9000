@@ -50,9 +50,9 @@ B1:
 | `span_loc: [0, S]` | the end of span 0 |
 | `span_loc: 0` | the end of span 0 (a bare index) |
 
-A `dist` or `pressure` load takes `loc1`/`x1`/`span_loc1` and
-`loc2`/`x2`/`span_loc2`. Leaving out the start means the left end, and leaving
-out the end means the right end.
+A `dist` or `pressure` load, and a [section](#sections), takes
+`loc1`/`x1`/`span_loc1` and `loc2`/`x2`/`span_loc2`. Leaving out the start
+means the left end, and leaving out the end means the right end.
 
 ## Loads
 
@@ -66,6 +66,40 @@ out the end means the right end.
 Every load takes an optional `case` (with no case, the load is already factored)
 and an optional `label` that replaces the drawn magnitude. Loads may also be
 written flat, as `{type: point, p: 15, loc: 2000}`.
+
+(sections)=
+## Sections
+
+A beam's `i` (or `ei`) is its stiffness everywhere. `sections` changes it over
+regions, each written like a distributed load: where it goes, then its stiffness,
+constant or varying linearly from its start to its end.
+
+| Stiffness | Constant | Varying | Notes |
+|---|---|---|---|
+| Second moment of area | `i` | `i1` → `i2` | Uses the beam's `e`. |
+| Flexural stiffness | `ei` | `ei1` → `ei2` | For a beam given by `ei`. |
+| Rectangular depth | `depth` | `depth1` → `depth2` | With `width`: I = width · depth³ / 12, so a straight taper in depth gives an EI that varies as the cube. Uses the beam's `e`. |
+
+```yaml
+B1:
+  spans: [2.5 m, 8 m]
+  cantilever: left
+  e: 33 GPa
+  i: 2.25e-3 m**4                                              # everywhere else
+  sections:
+    - {loc1: 0 m, loc2: 2.5 m, i1: 1.3e-3 m**4, i2: 7.6e-3 m**4}   # tapered cantilever
+    - {loc1: 2.5 m, loc2: 4 m, i1: 7.6e-3 m**4, i2: 2.25e-3 m**4}  # haunch
+    - {loc1: 7 m, loc2: 9 m, i: 1.04e-2 m**4}                      # a step
+    # or by depth: {span_loc1: [1, 0 m], span_loc2: [1, 2 m], depth1: 450 mm, depth2: 250 mm, width: 1 m}
+```
+
+A section may cross a support. Sections can't overlap: a point of the beam has
+one stiffness. A stiffness that changes suddenly is two sections side by side.
+Spans, loads and the drawing don't change.
+
+Sections are analysed by the pycba engine only: `engine: auto` picks it, and
+`engine: pynite` is an error, as Pynite takes one I per member. They can't be
+used with a `foundation` yet.
 
 ## Supports
 

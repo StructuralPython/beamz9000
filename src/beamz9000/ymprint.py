@@ -172,6 +172,16 @@ def beam_block(block_key: str, block_value: Any, context: dict) -> list:
               Shear deformation: pycba uses Timoshenko elements,
               e.g. g: 80 GPa, a: 2500 mm**2. Not with a
               foundation; the pynite engine ignores them.
+          sections: [section, ...]
+              Regions with their own stiffness, in place of i (or
+              ei), placed like a dist load (loc1/x1/span_loc1 to
+              loc2/x2/span_loc2; whole beam if left out) with one of
+              i, or i1 and i2 (with the beam's e); ei, or ei1 and
+              ei2; depth, or depth1 and depth2, with width (I =
+              width·depth³/12). Linear from end 1 to end 2. pycba
+              engine only; not with a foundation. E.g.
+              {loc1: 0 m, loc2: 2.5 m, i1: 1.3e-3 m**4,
+               i2: 7.6e-3 m**4}
           depth: length
               Draws the beam as a rectangle to scale.
           node_labels: auto | [str or null, ...]   (alias labels)
