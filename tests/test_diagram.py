@@ -261,3 +261,49 @@ def test_pressure_loads_show_trib_widths_and_legend_pressures():
     spec = bz.as_spec(scheme)
     assert [(l.label1, l.label2) for l in spec.loads] == [("2.5 m", None), ("1 m", "2 m")]
     assert [k.text for k in spec.keys] == ["SDL (1.2 kPa, 0.8 kPa)"]
+
+
+# --- Colour theme -----------------------------------------------------------------------
+
+_SMALL = {"spans": ["3 m"], "supports": ["pin", "roller"],
+          "loads": [{"point": {"p": "10 kN", "loc": "L", "case": "L"}}]}
+
+
+def _theme_colors(diagram) -> set:
+    out = set()
+    for leaf in flatten(diagram):
+        out |= {getattr(leaf, "stroke_color", None), leaf.fill_color}
+    return out - {None}
+
+
+def test_beam_diagram_dark_theme():
+    from beamz9000.diagram import DARK_THEME
+
+    colors = _theme_colors(bz.beam_diagram(_SMALL, bz.Layout(theme="dark")))
+    assert DARK_THEME["ink"] in colors and DARK_THEME["support_fill"] in colors
+    assert "black" not in colors
+    assert "black" in _theme_colors(bz.beam_diagram(_SMALL))
+
+
+def test_layout_colours_win_over_the_theme():
+    diagram = bz.beam_diagram(_SMALL, bz.Layout(theme="dark", ink="#ffcc00"))
+    assert "#ffcc00" in _theme_colors(diagram)
+
+
+def test_theme_is_checked():
+    with pytest.raises(ValueError, match="theme"):
+        bz.Layout(theme="dim")
+
+
+def test_draw_dark_theme_background():
+    from beamz9000.diagram import DARK_BACKGROUND
+
+    dark = bz.Layout(theme="dark")
+    assert bz.draw(_SMALL, layout=dark).renderer.background == DARK_BACKGROUND
+    assert bz.draw(_SMALL).renderer.background == "white"
+    # A renderer that sets its own background keeps it.
+    drawing = bz.draw(_SMALL, layout=dark, renderer=bz.SVGRenderer(background=None))
+    assert drawing.renderer.background is None
+    assert "black" not in _theme_colors(drawing.diagram)
+    # And the theme reaches a saved file.
+    assert DARK_BACKGROUND in bz.draw(_SMALL, layout=dark).svg

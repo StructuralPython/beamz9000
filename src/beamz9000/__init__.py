@@ -14,7 +14,7 @@ from __future__ import annotations
 import pathlib
 from typing import Optional, Union
 
-from beamz9000.diagram import Layout, as_spec, beam_diagram
+from beamz9000.diagram import DARK_BACKGROUND, Layout, as_spec, beam_diagram
 from beamz9000.drawing import Drawing
 from beamz9000.graphics.elements import Group, Shape, Text
 from beamz9000.render import MatplotlibRenderer, SVGRenderer
@@ -45,12 +45,21 @@ def draw(obj, path: Optional[Union[str, pathlib.Path]] = None, layout: Optional[
     A renderer with a `height` sets the output's exact size, and the diagram
     is arranged to fill it (see `beam_diagram`'s 'aspect'). With
     `layout.font_size_pt`, text is that many points high in the output.
+
+    With `layout.theme="dark"`, the diagram has light lines and text (see
+    `beam_diagram`) on a DARK_BACKGROUND background, unless 'renderer' sets
+    its own background: `SVGRenderer(background=None)` is transparent, for a
+    page that is already dark.
+
+        bz.draw(beam, "B1.svg", bz.Layout(theme="dark"))
     """
     if path is not None:
         path = pathlib.Path(path)
     if renderer is None:
         svg = path is None or path.suffix.lower() == ".svg"
         renderer = SVGRenderer() if svg else MatplotlibRenderer()
+    if layout is not None and layout.theme == "dark" and "background" not in renderer.model_fields_set:
+        renderer = renderer.model_copy(update={"background": DARK_BACKGROUND})
     if isinstance(obj, Group):
         diagram = obj
     else:
