@@ -615,7 +615,8 @@ def result_panel(spec: BeamSpec, layout: Layout, diagram: SpecDiagram) -> Group:
             parts.append(Shape(geometry=shapely.Point(peak.x, k * peak.y).buffer(r),
                                fill_color=color(c.key), stroke_color=None, z=Z_RESULT, key=c.key))
         if peaks and c.role != "case":
-            entries.append((c.key, f"{c.role} {peaks[0].label}"))
+            name = f"{c.key} " if c.key is not None else ""
+            entries.append((c.key, f"{name}{c.role} {peaks[0].label}"))
         elif peaks:
             values = sorted(peaks, key=lambda p: -p.y)
             entries.append((c.key, " / ".join(p.label for p in values)))
@@ -682,9 +683,11 @@ def _span_label(text: str, a: float, b: float, y: float, first: bool, last: bool
 
 
 def _legend_title(spec: BeamSpec, layout: Layout) -> str:
-    return layout.legend_title or (
-        "Load cases & occupancies" if any(k.kind == "occupancy" for k in spec.keys) else "Load cases"
-    )
+    if layout.legend_title:
+        return layout.legend_title
+    kinds = {k.kind for k in spec.keys}
+    names = ["Load cases"] + [n for k, n in (("occupancy", "occupancies"), ("envelope", "envelopes")) if k in kinds]
+    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " & " + names[-1]
 
 
 def _legend_key(spec: BeamSpec, layout: Layout, i: int, x: float, y: float) -> list:

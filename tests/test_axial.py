@@ -78,7 +78,7 @@ def test_horizontal_component_with_units():
     result = analysis.analyze(beam, ["axial"])
     assert result.reaction(0, "L").fx == pytest.approx(-5e3)  # SI newtons.
     out = results_dict(beam, result)
-    assert out["reactions"]["N0"]["L"]["Fx"] == pytest.approx(-5.0)  # kN.
+    assert out["reactions"]["by_node"][0]["L"]["Fx"] == pytest.approx(-5.0)  # kN.
     assert out["axial"]["L"]["max"] == pytest.approx(5.0)
     assert out["units"]["force"] == "kN"
 

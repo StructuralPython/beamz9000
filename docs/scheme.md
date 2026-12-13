@@ -12,6 +12,8 @@ B1:
   cantilever: right          # left | right | both
   e: 200 GPa                 # optional; or `ei:`
   i: 300e6 mm**4
+  g: 80 GPa                  # optional; with `a`, or `ga:`: shear deformation (pycba)
+  a: 2500 mm**2
   depth: 450 mm              # optional; drawn as a rectangle to scale
   node_labels: auto          # optional; A, B, C ... or a list like [A, B, null]
   supports: [pin, roller, free]   # optional override (see below)
@@ -27,6 +29,8 @@ B1:
   load_combos:
     - ULS1: {name: D, factor: 1.4}
     - ULS2: {D: 1.25, L: 1.5}
+  envelopes:                 # optional; each drawn and reported on its own
+    Factored: [ULS1, ULS2]
   results:
     diagrams: [moment, shear, deflection, reactions]
     units: {force: kN, force_distance: m}   # optional; see Analysis > Units

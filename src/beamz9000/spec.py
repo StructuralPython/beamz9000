@@ -28,7 +28,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from beamz9000 import units
 from beamz9000.scheme import Beam, SupportType
 
-KeyKind = Literal["case", "occupancy"]
+KeyKind = Literal["case", "occupancy", "envelope"]
 
 # What a result line or curve stands for: one load case, or the largest or
 # smallest value over the load combinations.
@@ -88,7 +88,11 @@ class SpecReaction(_Frozen):
 
 
 class SpecCurve(_Frozen):
-    """One load case's values along the beam, or the max or min of an envelope (key None)."""
+    """
+    One load case's values along the beam, or the max or min of an envelope:
+    key None for the envelope over a group's combinations, else the name of
+    one of the beam's named envelopes.
+    """
 
     key: Optional[str]
     role: Role = "case"
@@ -223,6 +227,10 @@ def from_scheme(beam: Union[Beam, dict], name: Optional[str] = None, split_occup
                     keys.setdefault(case, "case")
             shown = _result_units(beam)
             reactions = _reactions(result, shown) if beam.results.reactions else []
+            drawn = {n for kind in beam.results.diagrams for n in result.named_envelopes(kind)}
+            for name in beam.envelopes:  # In the scheme's order.
+                if name in drawn:
+                    keys.setdefault(name, "envelope")
             diagrams = _diagrams(result, beam.results.diagrams, shown, list(keys), _diagram_units(beam))
 
     return BeamSpec(
@@ -358,6 +366,11 @@ def _diagrams(result, kinds, shown, key_order, units_of=None) -> list[SpecDiagra
     cases = sorted(result.cases, key=lambda c: -1 if c is None else order.get(c, len(order)))
     out = []
     for kind in kinds:
+        named = [(name, result.envelope(kind, name)) for name in result.named_envelopes(kind)]
+        named = [(name, env) for name, env in named if env is not None]
+        if named:
+            out.append(_named_envelope_diagram(kind, named, shown, units_of))
+            continue
         envelope = result.envelope(kind)
         if envelope is not None:
             out.append(_envelope_diagram(kind, envelope, shown, units_of))
@@ -396,6 +409,20 @@ def _envelope_diagram(kind: str, env, shown, units_of=None) -> SpecDiagram:
                                   label=_fmt(ys[i], units_of[kind], shown)))
     return SpecDiagram(kind=kind, title=f"{_diagram_title(kind, units_of)} envelope",
                        curves=curves, peaks=peaks, envelope=True)
+
+
+def _named_envelope_diagram(kind: str, named, shown, units_of=None) -> SpecDiagram:
+    """The max and min curves of each of the beam's named envelopes, in its legend colour."""
+    units_of = units_of or _DIAGRAM_UNITS
+    curves, peaks = [], []
+    for name, env in named:
+        for role, ys, pick in (("max", env.max, max), ("min", env.min, min)):
+            curves.append(SpecCurve(key=name, role=role, x=list(env.x), y=list(ys)))
+            i = pick(range(len(ys)), key=lambda j: ys[j])
+            peaks.append(SpecPeak(key=name, role=role, x=env.x[i], y=ys[i],
+                                  label=_fmt(ys[i], units_of[kind], shown)))
+    title = _diagram_title(kind, units_of) + (" envelopes" if len(named) > 1 else " envelope")
+    return SpecDiagram(kind=kind, title=title, curves=curves, peaks=peaks, envelope=True)
 
 
 def _stiffness_label(support) -> Optional[str]:

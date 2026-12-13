@@ -29,9 +29,13 @@ def test_results_dict_is_in_the_schemes_units():
     assert d["units"] == {"force": "kN", "moment": "kN·m", "deflection": "mm", "rotation": "rad", "x": "m"}
     assert d["cases"] == ["D", "L"]
     assert d["combos"] == {"forces": ["ULS1", "ULS2", "ULS3"], "deflections": ["SLS"]}
-    a = d["reactions"]["A"]
+    # Reactions: lists with one entry per support, left to right.
+    assert set(d["reactions"]) == {"max", "min", "by_node"}
+    assert len(d["reactions"]["by_node"]) == len(d["reactions"]["max"]) == len(d["reactions"]["min"]) == 4
+    a = d["reactions"]["by_node"][0]
     assert a["ULS2"]["Fy"] == pytest.approx(1.25 * a["D"]["Fy"] + 1.5 * a["L"]["Fy"], rel=1e-5)
-    assert a["max"]["Fy"] == max(a[c]["Fy"] for c in ("ULS1", "ULS2", "ULS3"))
+    assert d["reactions"]["max"][0]["Fy"] == max(a[c]["Fy"] for c in ("ULS1", "ULS2", "ULS3"))
+    assert d["reactions"]["min"][0]["Fy"] == min(a[c]["Fy"] for c in ("ULS1", "ULS2", "ULS3"))
     # With force combinations, moment lists each combination and their envelope.
     assert set(d["moment"]) == {"ULS1", "ULS2", "ULS3", "envelope"}
     env = d["moment"]["envelope"]
@@ -48,7 +52,8 @@ def test_results_dict_without_units_or_labels():
     d = results_dict(beam, analysis.analyze(beam, ["moment"]))
     assert d["units"] is None
     assert d["cases"] == ["uncased"]
-    assert d["reactions"]["N0"]["uncased"]["Fy"] == pytest.approx(4.0)
+    assert d["reactions"]["by_node"][0]["uncased"]["Fy"] == pytest.approx(4.0)
+    assert "max" not in d["reactions"]  # No force combinations to take the max over.
     assert d["moment"]["uncased"]["max"] == pytest.approx(4.0, rel=1e-4)  # wL²/8, sagging positive
     assert d["moment"]["uncased"]["x_max"] == pytest.approx(2.0, abs=0.02)  # Nearest station.
 
@@ -61,7 +66,7 @@ def test_block_puts_results_under_the_beam_id(tmp_path):
     beam_block("_beam", {"scheme": "analysis.yaml", "beam": "factored_floor_beam"}, context)
     beam_block("_beam_c", {"scheme": "analysis.yaml", "beam": "cantilever", "namespace": "cant"}, context)
     assert set(context["vars"]) == {"factored_floor_beam", "cant"}
-    assert context["vars"]["cant"]["reactions"]["A"]["D"]["Fy"] == pytest.approx(12.0)
+    assert context["vars"]["cant"]["reactions"]["by_node"][0]["D"]["Fy"] == pytest.approx(12.0)
     assert type(context["vars"]["factored_floor_beam"]["model"]).__name__ == "CBAModel"
 
 
@@ -94,7 +99,7 @@ def test_results_are_usable_in_the_document(tmp_path):
     (tmp_path / "analysis.yaml").write_text((EXAMPLES / "analysis.yaml").read_text())
     doc = {"Beam": [
         {"_beam": {"scheme": "analysis.yaml", "beam": "factored_floor_beam", "namespace": "fb"}},
-        "Max reaction at B: {{ fb.reactions.B.max.Fy | round(1) }} {{ fb.units.force }}",
+        "Max reaction at B: {{ fb.reactions.max[1].Fy | round(1) }} {{ fb.units.force }}",
     ]}
     src = tmp_path / "doc.yaml"
     import yaml
@@ -134,7 +139,7 @@ def test_the_model_exports_by_path(tmp_path):
     context = {**PAGE, "base_dir": str(tmp_path), "vars": {}}
     beam_block("_beam", {"scheme": "analysis.yaml", "beam": "factored_floor_beam", "namespace": "fb"}, context)
     values = exports.evaluate_exports(
-        {"model": "$fb.model", "Fy": "$fb.reactions.B.max.Fy"}, context["vars"], "calc.yml")
+        {"model": "$fb.model", "Fy": "$fb.reactions.max[1].Fy"}, context["vars"], "calc.yml")
     data = json.loads(exports.dumps(values))
     assert data["model"]["metadata"]["generator"] == "pycba-tools"
     assert data["Fy"] == pytest.approx(108.56)

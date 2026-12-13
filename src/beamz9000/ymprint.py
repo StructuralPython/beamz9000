@@ -168,6 +168,10 @@ def beam_block(block_key: str, block_value: Any, context: dict) -> list:
           e: modulus  and  i: inertia,  or  ei: stiffness
               Needed for deflection and rotation, e.g.
               e: 200 GPa, i: 300e6 mm**4, or ei: 60000 kN*m**2.
+          g: modulus  and  a: area,  or  ga: force
+              Shear deformation: pycba uses Timoshenko elements,
+              e.g. g: 80 GPa, a: 2500 mm**2. Not with a
+              foundation; the pynite engine ignores them.
           depth: length
               Draws the beam as a rectangle to scale.
           node_labels: auto | [str or null, ...]   (alias labels)
@@ -189,6 +193,10 @@ def beam_block(block_key: str, block_value: Any, context: dict) -> list:
               takes {name: D, factor: 1.4}. These apply to forces
               and deflections; to split them, give
               forces: {...} and deflections: {...}.
+          envelopes: {name: [combination name, ...]}
+              e.g. Total: [SLS1, SLS2], Live: [LL]. Each is drawn
+              (with a legend key) and reported on its own, for
+              the results of its combinations' group.
           foundation: {ks: [tension, compression], width: length}
                    or {kf: [tension, compression]}
               An elastic (Winkler) foundation under the whole
@@ -251,8 +259,13 @@ def beam_block(block_key: str, block_value: Any, context: dict) -> list:
           With `results`, the analysis goes in the variable named
           by `namespace` (else the beam's id): engine, units,
           cases, combos, reactions, shear, moment, deflection,
-          rotation, pressure, axial and model. e.g.
-          {{ b1.reactions.A.max.Fy }} or {{ b1.units.force }}.
+          rotation, pressure, axial and model. Reactions are
+          lists, one per support from the left: max, min and
+          by_node (each case and combination). e.g.
+          {{ b1.reactions.max[0].Fy }},
+          {{ b1.reactions.by_node[1].D.Fy }},
+          {{ b1.deflection.envelopes.Total.min }} or
+          {{ b1.units.force }}.
 
         EXAMPLE   Every key. Most beams need only a few.
 
