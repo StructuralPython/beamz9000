@@ -142,7 +142,7 @@ Beam B1:
       scheme: analysis.yaml
       beam: factored_floor_beam
       namespace: fb
-  - "The largest reaction at B is {{ fb.reactions.B.max.Fy | round(1) }} {{ fb.units.force }}."
+  - "The largest reaction at B is {{ fb.reactions.max[1].Fy | round(1) }} {{ fb.units.force }}."
 ```
 
 The values are in the units the scheme uses, or those its
@@ -156,9 +156,9 @@ The values are in the units the scheme uses, or those its
   "cases": ["D", "L"],
   "combos": {"forces": ["ULS1", "ULS2", "ULS3"], "deflections": ["SLS"]},
   "reactions": {
-    "A": {"D": {"Fy": 9.6, "Mz": 0.0, "Fx": 0.0}, "L": {...}, "ULS1": {...}, ...,
-          "max": {"Fy": 26.9, ...}, "min": {...}},
-    ...
+    "max": [{"Fy": 26.9, "Mz": 0.0, "Fx": 0.0}, {...}, ...],   # one per support, left to right
+    "min": [{...}, ...],
+    "by_node": [{"D": {"Fy": 9.6, ...}, "L": {...}, "ULS1": {...}, ...}, ...],
   },
   "shear": {"ULS1": {"max": ..., "x_max": ..., "min": ..., "x_min": ...}, ..., "envelope": {...}},
   "moment": {...},
@@ -167,13 +167,18 @@ The values are in the units the scheme uses, or those its
 }
 ```
 
-- Supports are keyed by their node label, or `N0`, `N1`, ... without one.
-  Loads without a `case` are under `uncased`.
+- Reactions are lists with one entry per support, left to right (free
+  nodes have none): `reactions.max[1].Fy` is the second support's largest
+  factored Fy, `reactions.by_node[1].D.Fy` its Fy in case D. `max` and `min`
+  are there when the beam has force combinations. Loads without a `case` are
+  under `uncased`.
 - Each result asked for lists each load case, or, when its group has load
   combinations, each combination and their `envelope`, as `max` and `min`
   with where along the beam they occur (`x_max`, `x_min`). Moment is positive
-  sagging. Reactions list each case, each force combination, then their `max`
-  and `min`.
+  sagging.
+- Each of the beam's named `envelopes` (see {ref}`named-envelopes`) is under
+  the results it applies to, by name: `deflection.envelopes.Total.min`, and
+  for force envelopes `reactions.envelopes.Uplift.min[0].Fy`.
 - `units` is null for a scheme in plain numbers.
 
 ### Exporting the results and the model
@@ -203,7 +208,7 @@ later):
 ```yaml
 _export:
   fb_model: $fb.model
-  Fy_max_B: $fb.reactions.B.max.Fy
+  Fy_max_B: $fb.reactions.max[1].Fy
 ```
 
 The results come from {func}`beamz9000.results.results_dict`, which can be

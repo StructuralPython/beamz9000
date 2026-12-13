@@ -69,6 +69,8 @@ Moment = Annotated[Any, _kind("moment")]
 Modulus = Annotated[Any, _kind("modulus")]
 Inertia = Annotated[Any, _kind("inertia")]
 Stiffness = Annotated[Any, _kind("stiffness")]
+Area = Annotated[Any, _kind("area")]
+ShearRigidity = Annotated[Any, _kind("shear_rigidity")]
 SubgradeModulus = Annotated[Any, _kind("subgrade_modulus")]
 FoundationModulus = Annotated[Any, _kind("foundation_modulus")]
 
@@ -297,6 +299,25 @@ def _combo(value: Any) -> Any:
 # Combination groups: each result is enveloped over one group's combinations.
 COMBO_GROUPS = ("forces", "deflections")
 _GROUP_ALIASES = {"forces": "forces", "force": "forces", "deflections": "deflections", "deflection": "deflections"}
+def _envelope_map(value: Any) -> Any:
+    """`envelopes` as {name: [combination, ...]}: a list of single-key items is read like a mapping."""
+    if value is None or value == "...":
+        return value
+    if isinstance(value, list):
+        value = _single_key_items(value, "envelopes")
+    if not isinstance(value, dict):
+        raise ValueError("`envelopes` is a mapping of {name: [load combination, ...]}, "
+                         f"e.g. {{Total: [SLS1, SLS2]}}, not {value!r}")
+    out = {}
+    for name, combos in value.items():
+        if isinstance(combos, str):
+            combos = [combos]
+        if not isinstance(combos, list) or not all(isinstance(c, str) for c in combos):
+            raise ValueError(f"envelope {name!r} is a list of load combination names, not {combos!r}")
+        out[str(name)] = list(dict.fromkeys(combos))
+    return out
+
+
 # The group each result is enveloped over.
 QUANTITY_GROUP = {"shear": "forces", "moment": "forces", "reactions": "forces", "pressure": "forces", "axial": "forces",
                   "deflection": "deflections", "rotation": "deflections"}
@@ -695,6 +716,9 @@ class Beam(_Model):
     e: Optional[Modulus] = None
     i: Optional[Inertia] = None
     ei: Optional[Stiffness] = None
+    g: Optional[Modulus] = Field(None, description="Shear modulus; with `a`, makes the pycba element Timoshenko.")
+    a: Optional[Area] = Field(None, description="Shear area; with `g`, makes the pycba element Timoshenko.")
+    ga: Optional[ShearRigidity] = Field(None, description="Shear rigidity G·A, instead of g and a.")
     supports: Optional[Union[list[SupportIn], dict[int, SupportIn]]] = Field(
         None,
         description=(
@@ -711,6 +735,11 @@ class Beam(_Model):
     loads: list[Load] = Field(default_factory=list)
     occupancies: dict[str, dict[str, Pressure]] = Field(default_factory=dict)
     load_combos: LoadCombos = Field(default_factory=LoadCombos)
+    envelopes: dict[str, list[str]] = Field(
+        default_factory=dict,
+        description="Named envelopes, each {name: [load combination, ...]}, e.g. "
+        "{Total: [SLS1, SLS2], Live: [SLS_L]}: each is drawn and reported on its own.",
+    )
     foundation: Optional[Foundation] = Field(
         None, description="An elastic (Winkler) foundation under the whole beam, e.g. soil under a footing.",
     )
@@ -727,7 +756,9 @@ class Beam(_Model):
             data["occupancies"] = _single_key_items(data["occupancies"], "occupancies")
         if data.get("loads") is None:
             data.pop("loads", None)
-        for key in ("supports", "e", "i", "ei", "cantilever", "results", "depth", "node_labels", "labels", "display",
+        if "envelopes" in data:
+            data["envelopes"] = _envelope_map(data["envelopes"])
+        for key in ("supports", "e", "i", "ei", "g", "a", "ga", "envelopes", "cantilever", "results", "depth", "node_labels", "labels", "display",
                     "foundation"):
             if key in data and (data[key] is None or data[key] is ... or data[key] == "..."):
                 data.pop(key)
@@ -742,6 +773,12 @@ class Beam(_Model):
             raise ValueError("give either `ei` or both `e` and `i`, not both")
         if (self.e is None) != (self.i is None):
             raise ValueError("`e` and `i` must be given together (or give `ei`)")
+        if self.ga is not None and (self.g is not None or self.a is not None):
+            raise ValueError("give either `ga` or both `g` and `a`, not both")
+        if (self.g is None) != (self.a is None):
+            raise ValueError("`g` and `a` must be given together (or give `ga`)")
+        if self.shear_rigidity is not None and units.si(self.shear_rigidity) <= 0:
+            raise ValueError("the shear rigidity (`g` and `a`, or `ga`) must be positive")
         self._check_supports()
         self._check_units()
         if self.results.units and not any(units.is_quantity(s) for s in self.spans):
@@ -771,7 +808,40 @@ class Beam(_Model):
                 "`ei` (e.g. `ei: 24000 kN*m**2`)"
             )
         self._check_result_combos()
+        self._check_envelopes()
         return self
+
+    def _check_envelopes(self):
+        """Each envelope names load combinations, all from one group (forces or deflections)."""
+        known = list(dict.fromkeys([*self.load_combos.forces, *self.load_combos.deflections]))
+        keys = {r.case for r in self.resolved_loads if r.case is not None} | set(self.occupancies)
+        for name, combos in self.envelopes.items():
+            if name in keys:
+                raise ValueError(f"envelope {name!r} has the name of a load case or occupancy; rename one")
+            if not combos:
+                raise ValueError(f"envelope {name!r} names no load combinations")
+            for combo in combos:
+                if combo not in known:
+                    raise ValueError(
+                        f"envelope {name!r} names {combo!r}, which is not one of the `load_combos`"
+                        + (f": {', '.join(known)}. {_did_you_mean(combo, known)}".rstrip() if known
+                           else "; the beam has none")
+                    )
+            if not self.envelope_groups(name):
+                raise ValueError(
+                    f"envelope {name!r} mixes force and deflection combinations; "
+                    "an envelope's combinations must all be in one group"
+                )
+
+    def envelope_groups(self, name: str) -> list[str]:
+        """The combination groups (forces, deflections) holding every combination of envelope 'name'."""
+        combos = self.envelopes[name]
+        return [g for g in COMBO_GROUPS if all(c in self.load_combos.group(g) for c in combos)]
+
+    def envelopes_for(self, quantity: str) -> dict[str, list[str]]:
+        """The named envelopes that apply to a result (shear, moment, reactions, deflection, ...)."""
+        group = QUANTITY_GROUP[quantity]
+        return {n: c for n, c in self.envelopes.items() if group in self.envelope_groups(n)}
 
     def _check_result_combos(self):
         """Every name in `results: combos` is one of the `load_combos`."""
@@ -793,7 +863,7 @@ class Beam(_Model):
 
     def _check_units(self):
         """A beam must use quantities throughout or plain numbers throughout."""
-        values = list(self.spans) + [self.e, self.i, self.ei, self.depth]
+        values = list(self.spans) + [self.e, self.i, self.ei, self.g, self.a, self.ga, self.depth]
         values += [s.k for s in self.support_specs]
         if self.foundation is not None:
             values += [*(self.foundation.ks or self.foundation.kf), self.foundation.width]
@@ -873,6 +943,15 @@ class Beam(_Model):
             return self.ei
         if self.e is not None and self.i is not None:
             return self.e * self.i
+        return None
+
+    @property
+    def shear_rigidity(self) -> Optional[Value]:
+        """GA, if given directly or as `g` and `a`: the pycba engine then uses Timoshenko elements."""
+        if self.ga is not None:
+            return self.ga
+        if self.g is not None and self.a is not None:
+            return self.g * self.a
         return None
 
     @property

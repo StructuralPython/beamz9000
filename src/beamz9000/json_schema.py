@@ -189,6 +189,9 @@ def beam_schema(*, inline: bool = False) -> dict:
         "e": {**_NULLABLE_QUANTITY, "description": "Modulus of elasticity, e.g. 200 GPa."},
         "i": {**_NULLABLE_QUANTITY, "description": "Second moment of area, e.g. 300e6 mm**4."},
         "ei": {**_NULLABLE_QUANTITY, "description": "Flexural stiffness, instead of e and i."},
+        "g": {**_NULLABLE_QUANTITY, "description": "Shear modulus, with a: Timoshenko elements (pycba only)."},
+        "a": {**_NULLABLE_QUANTITY, "description": "Shear area, with g: Timoshenko elements (pycba only)."},
+        "ga": {**_NULLABLE_QUANTITY, "description": "Shear rigidity, instead of g and a (pycba only)."},
         "depth": {**_NULLABLE_QUANTITY, "description": "Draws the beam as a rectangle to scale."},
         "supports": {
             "if": {"type": "array"},
@@ -213,6 +216,11 @@ def beam_schema(*, inline: bool = False) -> dict:
             "description": "{name: {case: pressure}}, e.g. residential: {D: 1.5 kPa, L: 1.9 kPa}.",
         },
         "load_combos": _COMBOS,
+        "envelopes": {
+            "type": ["object", "array", "null"],
+            "additionalProperties": {"type": ["array", "string"], "items": {"type": "string"}},
+            "description": "{name: [load combination, ...]}, e.g. Total: [SLS1, SLS2]; each drawn and reported on its own.",
+        },
         "foundation": {
             "type": ["object", "null"],
             "properties": {"ks": _MODULUS, "kf": _MODULUS, "width": QUANTITY},

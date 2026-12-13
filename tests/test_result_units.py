@@ -99,7 +99,8 @@ def test_units_change_the_drawn_labels():
 def test_units_change_the_results_variable():
     default, custom = as_dict(cantilever()), as_dict(cantilever({"force": "N", "deflection": "m", "force_distance": "mm"}))
     assert custom["units"] == {"force": "N", "moment": "N·mm", "deflection": "m", "rotation": "rad", "x": "mm"}
-    assert custom["reactions"]["A"]["D"]["Fy"] == pytest.approx(1e3 * default["reactions"]["A"]["D"]["Fy"])
+    assert custom["reactions"]["by_node"][0]["D"]["Fy"] == pytest.approx(
+        1e3 * default["reactions"]["by_node"][0]["D"]["Fy"])
     assert custom["moment"]["D"]["min"] == pytest.approx(1e6 * default["moment"]["D"]["min"])
     assert custom["deflection"]["D"]["min"] == pytest.approx(1e-3 * default["deflection"]["D"]["min"])
     assert custom["moment"]["D"]["x_min"] == default["moment"]["D"]["x_min"]  # x keeps the span unit (mm).

@@ -128,6 +128,10 @@ class AnalysisResult:
     combos: dict[str, list[str]] = field(
         default_factory=dict, metadata={"doc": "Group (forces, deflections) -> combination names analysed."},
     )
+    envelopes: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = field(
+        default_factory=dict,
+        metadata={"doc": "The beam's named envelopes: name -> (the groups it applies to, its combinations)."},
+    )
     model: Any = field(
         default=None, repr=False, compare=False,
         metadata={"doc": "The analysed model (a pycba-tools CBAModel or a Pynite FEModel3D); None without loads."},
@@ -143,18 +147,27 @@ class AnalysisResult:
         """The combinations 'quantity' is enveloped over (none: show the cases)."""
         return self.combos.get(QUANTITY_GROUP[quantity], [])
 
-    def envelope(self, quantity: str) -> Optional[Envelope]:
-        """The max and min of 'quantity' over its group's combinations, or None without any."""
-        curves = [self.curve(quantity, name) for name in self.combos_for(quantity)
-                  if any(c.quantity == quantity and c.case == name for c in self.curves)]
+    def named_envelopes(self, quantity: str) -> dict[str, list[str]]:
+        """The beam's named envelopes that apply to 'quantity': name -> combinations."""
+        group = QUANTITY_GROUP[quantity]
+        return {name: list(combos) for name, (groups, combos) in self.envelopes.items() if group in groups}
+
+    def envelope(self, quantity: str, name: Optional[str] = None) -> Optional[Envelope]:
+        """
+        The max and min of 'quantity' over its group's combinations, or over
+        those of the named envelope 'name'; None without any.
+        """
+        names = self.combos_for(quantity) if name is None else self.named_envelopes(quantity).get(name, [])
+        curves = [self.curve(quantity, n) for n in names
+                  if any(c.quantity == quantity and c.case == n for c in self.curves)]
         if not curves:
             return None
         ys = np.array([c.y for c in curves])
         return Envelope(quantity, curves[0].x, tuple(ys.max(axis=0).tolist()), tuple(ys.min(axis=0).tolist()))
 
-    def reaction_envelopes(self) -> list[ReactionEnvelope]:
-        """Each support's max and min reactions over the force combinations."""
-        names = self.combos_for("reactions")
+    def reaction_envelopes(self, name: Optional[str] = None) -> list[ReactionEnvelope]:
+        """Each support's max and min reactions over the force combinations, or those of envelope 'name'."""
+        names = self.combos_for("reactions") if name is None else self.named_envelopes("reactions").get(name, [])
         out = []
         for node in sorted({r.node for r in self.reactions}):
             rs = [r for r in self.reactions if r.node == node and r.case in names]
@@ -235,6 +248,12 @@ def analyze(beam: Beam, quantities: Optional[list[str]] = None, engine: Engine =
     inputs = _Inputs.of(beam)
     _warn_shared_horizontal(inputs, stacklevel=2)
     engine = _engine_for(inputs, engine)
+    if inputs.ga is not None and engine == "pynite":
+        warnings.warn(
+            "`g`, `a` and `ga` are only used with the pycba engine (Timoshenko elements); "
+            "the pynite engine ignores them",
+            stacklevel=2,
+        )
     quantities = [q for q in (quantities or []) if inputs.has_stiffness or q not in ("deflection", "rotation")]
     if not inputs.cases:
         return AnalysisResult(engine=engine, cases=[])
@@ -242,8 +261,9 @@ def analyze(beam: Beam, quantities: Optional[list[str]] = None, engine: Engine =
     reactions = _reactions(model, inputs)
     curves = _curves(model, inputs, quantities)
     combos = {g: list(c) for g, c in inputs.combos.items() if c}
+    envelopes = {name: (tuple(beam.envelope_groups(name)), tuple(names)) for name, names in beam.envelopes.items()}
     return AnalysisResult(engine=engine, cases=inputs.cases, reactions=reactions, curves=curves, combos=combos,
-                          model=model)
+                          envelopes=envelopes, model=model)
 
 
 def build_model(beam: Beam, engine: Engine = "pycba"):
@@ -290,6 +310,13 @@ def _engine_for(inputs: "_Inputs", engine: Engine) -> str:
     in compression than in tension, but not compression only, needs pycba:
     'auto' picks it, and pynite is refused.
     """
+    if inputs.ga is not None and engine == "auto" and "pycba" in available_engines():
+        engine = "pycba"
+    if inputs.ga is not None and inputs.foundation is not None and engine != "pynite":
+        raise ValueError(
+            "pycba can't use a shear rigidity (`g` and `a`, or `ga`) on a foundation; "
+            "leave them out for a beam on a foundation"
+        )
     if inputs.foundation is not None and not inputs.foundation_on_springs:
         if engine == "auto":
             engine = "pycba"
@@ -318,6 +345,7 @@ class _Inputs:
     combos: dict[str, dict[str, dict[str, float]]]  # group -> name -> {case: factor}
     foundation: Optional[tuple[float, float]] = None  # (tension, compression) per length of beam; 0: none
     foundation_width: Optional[float] = None
+    ga: Optional[float] = None  # Shear rigidity: Timoshenko elements in pycba.
 
     @classmethod
     def of(cls, beam: Beam) -> "_Inputs":
@@ -338,6 +366,7 @@ class _Inputs:
         if beam.foundation is not None:
             foundation = tuple(units.si(v) for v in beam.foundation.moduli)
             width = units.si(beam.foundation.width) if beam.foundation.width is not None else None
+        ga = units.si(beam.shear_rigidity) if beam.shear_rigidity is not None else None
         loads = _loads(beam)
         combos = _scheme_combos(beam, {l.case for l in loads})
         if any(combos.values()):
@@ -357,6 +386,7 @@ class _Inputs:
             combos=combos,
             foundation=foundation,
             foundation_width=width,
+            ga=ga,
         )
 
     @property
@@ -426,6 +456,8 @@ def _scheme_combos(beam: Beam, cases: set) -> dict[str, dict[str, dict[str, floa
         wanted = beam.results.combos
         if wanted is not None and not set(wanted) & set(named):
             wanted = None
+        if wanted is not None:  # Every combination an envelope names is analysed.
+            wanted = [*wanted, *(c for combos in beam.envelopes.values() for c in combos)]
         combos = {}
         for name, factors in named.items():
             if wanted is not None and name not in wanted:
@@ -481,6 +513,7 @@ def _pycba_dict(inputs: _Inputs) -> dict:
         "EI": [inputs.ei] * len(spans),
         "R": R,
         "eletype": [1] * len(spans),
+        **({"GAv": [inputs.ga] * len(spans)} if inputs.ga is not None else {}),
         "D": [None] * len(R),
         **_pycba_foundation(inputs, len(spans)),
         "load_cases": cases,
