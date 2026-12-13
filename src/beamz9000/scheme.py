@@ -176,8 +176,8 @@ class MomentLoad(_PointLike):
     mag: Moment = Field(validation_alias=AliasChoices("mag", "magnitude", "m"))
 
 
-class _Extent(_Load):
-    """A load over a region. With no start or end given it covers the whole beam."""
+class _Region(_Model):
+    """A region of the beam. With no start or end given it covers the whole beam."""
 
     loc1: Optional[Location] = Field(None, validation_alias=AliasChoices("loc1", "x1"))
     loc2: Optional[Location] = Field(None, validation_alias=AliasChoices("loc2", "x2"))
@@ -190,6 +190,10 @@ class _Extent(_Load):
             if getattr(self, f"loc{n}") is not None and getattr(self, f"span_loc{n}") is not None:
                 raise ValueError(f"give at most one of `loc{n}` (alias `x{n}`) or `span_loc{n}`")
         return self
+
+
+class _Extent(_Region, _Load):
+    """A load over a region. With no start or end given it covers the whole beam."""
 
 
 def _uniform(names: tuple[str, str], *aliases: str):
@@ -325,6 +329,82 @@ QUANTITY_GROUP = {"shear": "forces", "moment": "forces", "reactions": "forces", 
 
 def _combo_map(value: Any, what: str) -> dict[str, dict[str, float]]:
     return {k: _combo(v) for k, v in _single_key_items(value, what).items()}
+
+
+class Section(_Region):
+    """
+    A region of the beam with its own stiffness, in place of the beam's `i` (or
+    `ei`): constant (`i`, `ei` or `depth`) or varying linearly from end 1 to end
+    2 (`i1` -> `i2`, `ei1` -> `ei2`, or `depth1` -> `depth2`, where I = width ·
+    depth³ / 12 and so EI varies as the cube). Placed like a distributed load.
+    Analysed by the pycba engine only.
+    """
+
+    i1: Optional[Inertia] = None
+    i2: Optional[Inertia] = None
+    ei1: Optional[Stiffness] = None
+    ei2: Optional[Stiffness] = None
+    depth1: Optional[Length] = None
+    depth2: Optional[Length] = None
+    width: Optional[Length] = Field(None, description="With `depth`: the width of a rectangular section.")
+
+    @model_validator(mode="before")
+    @classmethod
+    def _spread_uniform(cls, data):
+        for names, alias in ((("i1", "i2"), "i"), (("ei1", "ei2"), "ei"), (("depth1", "depth2"), "depth")):
+            data = _uniform(names, alias)(data)
+        return data
+
+    @model_validator(mode="after")
+    def _one_stiffness(self):
+        given = [k for k in ("i", "ei", "depth") if getattr(self, f"{k}1") is not None or getattr(self, f"{k}2") is not None]
+        if len(given) != 1:
+            raise ValueError(
+                "give the section's stiffness one way: `i` (or `i1` and `i2`), `ei` (or `ei1` and `ei2`), "
+                "or `depth` (or `depth1` and `depth2`) with `width`"
+                + (f"; got {', '.join(f'`{k}`' for k in given)}" if given else "")
+            )
+        kind = given[0]
+        a, b = getattr(self, f"{kind}1"), getattr(self, f"{kind}2")
+        if (a is None) != (b is None):
+            missing = f"{kind}1" if a is None else f"{kind}2"
+            raise ValueError(f"give `{missing}` too, or a single `{kind}` for a constant section")
+        for v in (a, b):
+            if units.si(v) <= 0:
+                raise ValueError(f"`{kind}` must be positive, got {units.label(v)}")
+        if kind == "depth" and self.width is None:
+            raise ValueError("a section given by `depth` needs its `width` (I = width · depth³ / 12)")
+        if kind != "depth" and self.width is not None:
+            raise ValueError("`width` goes with `depth`; leave it out for `i` or `ei`")
+        if self.width is not None and units.si(self.width) <= 0:
+            raise ValueError(f"`width` must be positive, got {units.label(self.width)}")
+        return self
+
+    @property
+    def kind(self) -> Literal["i", "ei", "depth"]:
+        return "i" if self.i1 is not None else "ei" if self.ei1 is not None else "depth"
+
+
+class ResolvedSection(_Model):
+    """A section with resolved locations; `ei1`, `ei2` at its ends (EI is linear, or cubic for depth)."""
+
+    index: int = Field(description="Position of the section in `sections`.")
+    x1: Value
+    x2: Value
+    ei1: Value
+    ei2: Value
+    cubic: bool = Field(False, description="True for a section by depth: EI varies as the cube of a linear depth.")
+
+    def ei_at(self, x: float) -> float:
+        """EI (SI) at the global position x (m), inside the section."""
+        x1, x2 = units.si(self.x1), units.si(self.x2)
+        t = (x - x1) / (x2 - x1)
+        a, b = units.si(self.ei1), units.si(self.ei2)
+        if not self.cubic:
+            return a + (b - a) * t
+        # EI ∝ depth³, with depth linear: interpolate the cube root.
+        ca, cb = a ** (1 / 3), b ** (1 / 3)
+        return (ca + (cb - ca) * t) ** 3
 
 
 class LoadCombos(_Model):
@@ -733,6 +813,10 @@ class Beam(_Model):
         description="One label per node (null to skip one), or `auto` for A, B, C, ...",
     )
     loads: list[Load] = Field(default_factory=list)
+    sections: list[Section] = Field(
+        default_factory=list,
+        description="Regions with their own stiffness, in place of the beam's `i` (or `ei`); pycba engine only.",
+    )
     occupancies: dict[str, dict[str, Pressure]] = Field(default_factory=dict)
     load_combos: LoadCombos = Field(default_factory=LoadCombos)
     envelopes: dict[str, list[str]] = Field(
@@ -756,6 +840,8 @@ class Beam(_Model):
             data["occupancies"] = _single_key_items(data["occupancies"], "occupancies")
         if data.get("loads") is None:
             data.pop("loads", None)
+        if data.get("sections") is None:
+            data.pop("sections", None)
         if "envelopes" in data:
             data["envelopes"] = _envelope_map(data["envelopes"])
         for key in ("supports", "e", "i", "ei", "g", "a", "ga", "envelopes", "cantilever", "results", "depth", "node_labels", "labels", "display",
@@ -797,6 +883,7 @@ class Beam(_Model):
             raise ValueError("`cantilever: both` needs at least 3 spans")
         self._check_occupancies()
         _ = self.resolved_loads
+        _ = self.resolved_sections
         if "pressure" in self.results.diagrams and self.foundation is None:
             raise ValueError("the `pressure` diagram is the soil pressure under a beam on a `foundation`; "
                              "this beam has none")
@@ -870,6 +957,9 @@ class Beam(_Model):
         for load in self.loads:
             values += [v for k, v in load if k.startswith(("mag", "loc", "trib")) and not isinstance(v, str)]
             values += [v[1] for k, v in load if k.startswith("span_loc") and v is not None]
+        for section in self.sections:
+            values += [v for k, v in section if k.startswith(("i", "ei", "depth", "width", "loc")) and v is not None and not isinstance(v, str)]
+            values += [v[1] for k, v in section if k.startswith("span_loc") and v is not None]
         for pressures in self.occupancies.values():
             values += list(pressures.values())
         values = [v for v in values if v is not None and v not in ("L", "S")]
@@ -1058,6 +1148,35 @@ class Beam(_Model):
                     )
         return out
 
+    @cached_property
+    def resolved_sections(self) -> list[ResolvedSection]:
+        """Every section with resolved locations and its EI at each end, in order along the beam."""
+        out = []
+        length = units.si(self.length)
+        for idx, section in enumerate(self.sections):
+            try:
+                x1 = self._resolve(section.loc1, section.span_loc1, self.nodes[0])
+                x2 = self._resolve(section.loc2, section.span_loc2, self.length)
+                if units.si(x2) <= units.si(x1):
+                    raise ValueError(f"it must end after it starts ({units.label(x1)} to {units.label(x2)})")
+                for x in (x1, x2):
+                    if not -1e-9 <= units.si(x) / length <= 1 + 1e-9:
+                        raise ValueError(f"{units.label(x)} is off the beam (length {units.label(self.length)})")
+                ei1, ei2 = _section_ends(self, section)
+            except ValueError as err:
+                raise ValueError(f"section {idx}: {err}") from None
+            out.append(ResolvedSection(index=idx, x1=x1, x2=x2, ei1=ei1, ei2=ei2, cubic=section.kind == "depth"))
+        out.sort(key=lambda r: units.si(r.x1))
+        for a, b in zip(out, out[1:]):
+            if units.si(b.x1) < units.si(a.x2) - 1e-9 * max(1.0, length):
+                raise ValueError(
+                    f"sections {a.index} and {b.index} overlap ({units.label(a.x1)} to {units.label(a.x2)}, "
+                    f"and {units.label(b.x1)} to {units.label(b.x2)}); a point of the beam has one stiffness"
+                )
+        if out and self.stiffness is None:
+            raise ValueError("a beam with `sections` needs its own stiffness (`e` and `i`, or `ei`) for the rest of it")
+        return out
+
     def _resolve_one(self, idx, load, start, end) -> list[ResolvedLoad]:
         common = dict(index=idx, case=load.case, label=load.label, source=load.type)
         if isinstance(load, (PointLoad, MomentLoad)):
@@ -1086,6 +1205,21 @@ class Beam(_Model):
             )
             for case, q in pressures.items()
         ]
+
+
+def _section_ends(beam: "Beam", section: Section) -> tuple[Value, Value]:
+    """EI at a section's two ends."""
+    a, b = (getattr(section, f"{section.kind}1"), getattr(section, f"{section.kind}2"))
+    if section.kind == "ei":
+        return a, b
+    if beam.e is None:
+        raise ValueError(
+            f"a section given by `{section.kind}` needs the beam's modulus `e` "
+            "(the beam has `ei`); give the section's `ei` instead, or give the beam `e` and `i`"
+        )
+    if section.kind == "i":
+        return beam.e * a, beam.e * b
+    return tuple(beam.e * section.width * d ** 3 / 12 for d in (a, b))
 
 
 def _letters(i: int) -> str:

@@ -80,6 +80,11 @@ pynite-tools otherwise. Both engines give the same results.
   loads and none of them can't carry the horizontal components, and raises an
   error.
 - A beam on a `foundation` needs its EI. See {ref}`foundations`.
+- [`sections`](scheme.md#sections) vary the stiffness along the beam (a
+  haunch, a taper, a step). pycba analyses each span with a non-prismatic
+  element whose EI follows the sections exactly, a cubic for a taper in depth.
+  `engine: auto` picks pycba; Pynite is refused. A beam with sections can't be
+  written by `model_dict` yet, as pycba-tools' JSON has no varying EI.
 - `g` and `a` (shear modulus and shear area), or `ga`, add shear
   deformation: the pycba engine then uses Timoshenko elements. Give either
   `ga` or both `g` and `a`. The pynite engine ignores them, with a warning;

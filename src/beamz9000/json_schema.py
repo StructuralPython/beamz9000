@@ -178,6 +178,28 @@ _COMBOS = {
 }
 
 
+SECTION = {
+    "type": "object",
+    "properties": {
+        **_EXTENT,
+        "i": {**QUANTITY, "description": "Second moment of area over the section, e.g. 1.04e-2 m**4."},
+        "i1": {**QUANTITY, "description": "I at the start, varying linearly to i2."},
+        "i2": QUANTITY,
+        "ei": {**QUANTITY, "description": "Flexural stiffness over the section, instead of i."},
+        "ei1": {**QUANTITY, "description": "EI at the start, varying linearly to ei2."},
+        "ei2": QUANTITY,
+        "depth": {**QUANTITY, "description": "Depth of a rectangular section, with width: I = width · depth³ / 12."},
+        "depth1": {**QUANTITY, "description": "Depth at the start, varying linearly to depth2 (a straight taper)."},
+        "depth2": QUANTITY,
+        "width": {**QUANTITY, "description": "Width of the rectangular section, with depth."},
+    },
+    "additionalProperties": False,
+    "anyOf": [{"required": [k]} for k in ("i", "i1", "ei", "ei1", "depth", "depth1")],
+    "errorMessage": "Give the section's stiffness: i, ei or depth (or i1/i2, ei1/ei2, depth1/depth2).",
+    "description": "A region with its own stiffness, placed like a distributed load.",
+}
+
+
 def beam_schema(*, inline: bool = False) -> dict:
     """
     The schema of one beam's mapping. With 'inline' (under a `_beam` block's
@@ -211,6 +233,11 @@ def beam_schema(*, inline: bool = False) -> dict:
         },
         "labels": {"description": "Another name for node_labels."},
         "loads": {"type": ["array", "null"], "items": LOAD},
+        "sections": {
+            "type": ["array", "null"],
+            "items": SECTION,
+            "description": "Regions with their own stiffness (a haunch, a taper, a step), in place of i or ei; pycba engine only.",
+        },
         "occupancies": {
             "type": ["object", "array"],
             "description": "{name: {case: pressure}}, e.g. residential: {D: 1.5 kPa, L: 1.9 kPa}.",

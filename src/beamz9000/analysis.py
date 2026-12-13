@@ -278,6 +278,10 @@ def build_model(beam: Beam, engine: Engine = "pycba"):
         import pycba_tools as tools
 
         model = tools.load_dict(_pycba_dict(inputs))
+        if inputs.sections:
+            # pycba takes a varying EI per span (a SectionEI); pycba-tools' JSON doesn't
+            # carry one yet, so the model is loaded prismatic and given it here.
+            model.EI = _span_rigidities(inputs)
         model.analyze()
     else:
         model = _pynite_model(inputs)
@@ -294,6 +298,11 @@ def model_dict(beam: Beam, engine: Engine = "pycba") -> dict:
     """
     inputs = _Inputs.of(beam)
     engine = _engine_for(inputs, engine)
+    if inputs.sections:
+        raise ValueError(
+            "a beam with `sections` can't be written as a model dict: pycba-tools' JSON has no "
+            "varying EI yet; use build_model or analyze"
+        )
     if engine == "pycba":
         return _pycba_dict(inputs)
     if inputs.foundation is None:
@@ -310,6 +319,15 @@ def _engine_for(inputs: "_Inputs", engine: Engine) -> str:
     in compression than in tension, but not compression only, needs pycba:
     'auto' picks it, and pynite is refused.
     """
+    if inputs.sections:
+        if engine == "pynite":
+            raise ValueError(
+                "`sections` (a varying EI) need the pycba engine: Pynite takes one I per member; "
+                "use `engine: pycba` or `engine: auto`"
+            )
+        if inputs.foundation is not None:
+            raise ValueError("`sections` can't be used on a beam on a foundation yet; leave one of them out")
+        engine = "pycba" if engine == "auto" else engine
     if inputs.ga is not None and engine == "auto" and "pycba" in available_engines():
         engine = "pycba"
     if inputs.ga is not None and inputs.foundation is not None and engine != "pynite":
@@ -346,6 +364,7 @@ class _Inputs:
     foundation: Optional[tuple[float, float]] = None  # (tension, compression) per length of beam; 0: none
     foundation_width: Optional[float] = None
     ga: Optional[float] = None  # Shear rigidity: Timoshenko elements in pycba.
+    sections: tuple = ()  # ResolvedSections, in order along the beam: a varying EI (pycba only).
 
     @classmethod
     def of(cls, beam: Beam) -> "_Inputs":
@@ -387,6 +406,7 @@ class _Inputs:
             foundation=foundation,
             foundation_width=width,
             ga=ga,
+            sections=tuple(beam.resolved_sections),
         )
 
     @property
@@ -519,6 +539,48 @@ def _pycba_dict(inputs: _Inputs) -> dict:
         "load_cases": cases,
         "load_combos": _combos(inputs),
     }
+
+
+def _span_rigidities(inputs: _Inputs) -> list:
+    """
+    Each span's flexural rigidity for pycba: the beam's EI, or a SectionEI where
+    sections fall in the span (the beam's EI between them). A section by depth
+    gives a cubic, fitted exactly through four points.
+    """
+    from pycba.section import SectionEI
+
+    nodes = inputs.nodes
+    tol = 1e-9 * max(1.0, nodes[-1] - nodes[0])
+    out: list = []
+    for a, b in zip(nodes, nodes[1:]):
+        parts = []
+        for sec in inputs.sections:
+            lo, hi = max(a, units.si(sec.x1)), min(b, units.si(sec.x2))
+            if hi - lo > tol:
+                parts.append((lo, hi, sec))
+        if not parts:
+            out.append(inputs.ei)
+            continue
+        segments, at = [], 0.0
+        for lo, hi, sec in parts:
+            lo, hi = lo - a, hi - a
+            if lo - at > tol:
+                segments.append(("const", [at, lo], inputs.ei))
+            else:
+                lo = at  # Contiguous: pycba wants each segment to start where the last ended.
+            ends = [sec.ei_at(lo + a), sec.ei_at(hi + a)]
+            if sec.cubic and not math.isclose(*ends, rel_tol=1e-12):
+                xs = [lo + (hi - lo) * t for t in (0, 1 / 3, 2 / 3, 1)]
+                segments.append(("poly", xs, [sec.ei_at(x + a) for x in xs], 3))
+            elif math.isclose(*ends, rel_tol=1e-12):
+                segments.append(("const", [lo, hi], ends[0]))
+            else:
+                segments.append(("linear", [lo, hi], ends))
+            at = hi
+        if (b - a) - at > tol:
+            segments.append(("const", [at, b - a], inputs.ei))
+        out.append(SectionEI(segments))
+    return out
 
 
 def _pycba_foundation(inputs: _Inputs, n_spans: int) -> dict:
