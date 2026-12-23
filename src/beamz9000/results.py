@@ -16,6 +16,11 @@ variables under the beam's name)::
       },
       "moment": {"ULS1": {"max": 21.5, "x_max": 4.2, "min": -12.6, "x_min": 1.6}, ...,
                  "envelope": {...}, "envelopes": {"Pattern": {...}}},
+      "arrays": {                                           # with `arrays` in `results`
+        "x": [0.0, 0.025, ...],                             # the stations, in units.x
+        "shear": {"ULS1": [21.6, 21.5, ...], "ULS2": [...]},  # one value per station
+        "moment": {...}, "axial": {...}, "deflection": {"SLS": [...]},
+      },
       "model": <the analysed CBAModel or FEModel3D>
     }
 
@@ -36,6 +41,13 @@ variables under the beam's name)::
   combinations are force combinations for shear, moment, reactions,
   pressure and axial; deflection combinations for deflection and rotation)
   is under that result's `envelopes`, by name.
+- With `arrays` listed under `results`, `arrays` holds the values of shear,
+  moment, axial force and deflection at every station the beam was analysed
+  at, one list per load combination (each load case, for a group without
+  combinations), in the same units as the rest. `arrays.x` is the station of
+  each value, so `arrays.moment.ULS1[i]` is the moment at `arrays.x[i]`. The
+  values are as computed, not rounded. Deflection needs the beam's stiffness
+  and is left out without it.
 - Everything but `model` is plain numbers, strings, lists and dicts.
 """
 
@@ -62,13 +74,14 @@ def results_dict(beam: Beam, result: AnalysisResult) -> dict:
     if x_unit not in units.RESULT_UNITS["length"]:
         x_unit = None if shown is None else "m"
 
-    def value(v: float, kind: str) -> float:
+    def value(v: float, kind: str, tidy: bool = True) -> float:
         unit = None if shown is None or kind == "rotation" else shown[kind]
         factor = units.RESULT_UNITS.get(kind, {}).get(unit, 1.0) if unit else 1.0
-        return _tidy(v / factor)
+        return _tidy(v / factor) if tidy else float(v / factor)
 
-    def x(v: float) -> float:
-        return _tidy(v / units.RESULT_UNITS["length"][x_unit]) if x_unit else _tidy(v)
+    def x(v: float, tidy: bool = True) -> float:
+        v = v / units.RESULT_UNITS["length"][x_unit] if x_unit else v
+        return _tidy(v) if tidy else float(v)
 
     supports = sorted({r.node for r in result.reactions})
     reactions: dict = {"by_node": [{} for _ in supports]}
@@ -125,7 +138,22 @@ def results_dict(beam: Beam, result: AnalysisResult) -> dict:
             entry.setdefault("envelopes", {})[name] = {
                 "max": hi["max"], "x_max": hi["x_max"], "min": lo["min"], "x_min": lo["x_min"]}
         out[q] = entry
+    if beam.results.arrays:
+        out["arrays"] = _arrays(result, lambda v, q: value(v, kind_of[q], tidy=False), x)
     out["model"] = result.model
+    return out
+
+
+def _arrays(result: AnalysisResult, value, x) -> dict:
+    """The `arrays` of a result: the stations and each array quantity's values, by combination."""
+    from beamz9000.scheme import ARRAY_QUANTITIES
+
+    curves = [c for c in result.curves if c.quantity in ARRAY_QUANTITIES]
+    out: dict = {"x": [x(v, tidy=False) for v in curves[0].x] if curves else []}
+    for q in ARRAY_QUANTITIES:
+        by_case = {_key(c.case): [value(v, q) for v in c.y] for c in curves if c.quantity == q}
+        if by_case:
+            out[q] = by_case
     return out
 
 

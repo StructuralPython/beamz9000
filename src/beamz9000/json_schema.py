@@ -119,7 +119,7 @@ SUPPORT = {
 }
 
 RESULT_NAMES = ["forces", "shear", "moment", "deflection", "deflections", "rotation", "rotations",
-                "pressure", "soil_pressure", "axial", "axial_force", "reactions"]
+                "pressure", "soil_pressure", "axial", "axial_force", "reactions", "arrays"]
 _NAMES = {"type": "string", "enum": RESULT_NAMES}
 _RESULTS_MAP = {
     "type": "object",
@@ -127,9 +127,14 @@ _RESULTS_MAP = {
         "diagrams": {
             "if": {"type": "array"}, "then": {"items": _NAMES}, "else": _NAMES,
             "description": "forces (shear and moment), shear, moment, deflection, rotation, "
-                           "pressure, axial; reactions may be listed here too.",
+                           "pressure, axial; reactions and arrays may be listed here too.",
         },
         "reactions": {"type": "boolean", "description": "Draw each support's reactions under it."},
+        "arrays": {
+            "type": "boolean",
+            "description": "Keep shear, moment, axial force and deflection at each station, for each "
+                           "load combination, in the results (`arrays`, stations as `x`).",
+        },
         "engine": {"enum": ["pycba", "pynite", "auto"], "default": "pycba"},
         "combos": {
             "if": {"type": "array"}, "then": {"items": {"type": "string"}, "minItems": 1},

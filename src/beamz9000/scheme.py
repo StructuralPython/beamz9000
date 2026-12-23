@@ -462,7 +462,13 @@ _RESULT_NAMES = {
     "axial": ["axial"],
     "axial_force": ["axial"],
     "reactions": [],  # Not a diagram: sets `reactions`.
+    "arrays": [],  # Not a diagram: sets `arrays`.
 }
+
+# The results `arrays` holds, each analysed whether or not it is drawn.
+ARRAY_QUANTITIES = ("shear", "moment", "axial", "deflection")
+# The names that set a flag of `Results` rather than naming diagrams.
+_RESULT_FLAGS = ("reactions", "arrays")
 
 
 def _did_you_mean(word: Any, choices) -> str:
@@ -503,8 +509,10 @@ def _diagram_names(value: Any) -> Any:
 class Results(_Model):
     """
     What to analyse and draw. Anything listed means the beam is analysed:
-    diagrams below the beam, and the reactions under each support if
-    `reactions` is listed.
+    diagrams below the beam, the reactions under each support if `reactions`
+    is listed, and, if `arrays` is listed, the values along the beam of shear,
+    moment, axial force and deflection in each load combination, for reports
+    (see `beamz9000.results`).
     """
 
     diagrams: Annotated[list[Diagram], BeforeValidator(_diagram_names)] = Field(
@@ -514,6 +522,11 @@ class Results(_Model):
         "`foundation`).",
     )
     reactions: bool = Field(False, description="Draw each support's reactions under it.")
+    arrays: bool = Field(
+        False, description="Keep the values of shear, moment, axial force and deflection at each "
+        "station along the beam, for each load combination, in the results (`arrays`, with the "
+        "stations as `x`). Nothing more is drawn.",
+    )
     engine: Literal["pycba", "pynite", "auto"] = Field(
         "pycba", description="Analysis engine: pycba (the default, through pycba-tools), pynite "
         "(through pynite-tools), or auto (pycba if installed, else pynite).",
@@ -576,16 +589,19 @@ class Results(_Model):
                 hint = "Did you mean `combos`? "
             raise ValueError(f"`results` takes {', '.join(cls.model_fields)}, not `{key}`. {hint}".rstrip())
         if "diagrams" in data:
-            # `reactions` may be listed with the diagrams.
+            # `reactions` and `arrays` may be listed with the diagrams.
             names = [data["diagrams"]] if isinstance(data["diagrams"], str) else data["diagrams"]
             if isinstance(names, list):
-                listed = [n for n in names if isinstance(n, str) and n.strip().lower() == "reactions"]
-                if listed:
-                    data = {**data, "diagrams": [n for n in names if n not in listed], "reactions": True}
-        if data and not data.get("diagrams") and not data.get("reactions"):
+                for flag in _RESULT_FLAGS:
+                    listed = [n for n in names if isinstance(n, str) and n.strip().lower() == flag]
+                    if listed:
+                        names = [n for n in names if n not in listed]
+                        data = {**data, "diagrams": names, flag: True}
+        if data and not data.get("diagrams") and not any(data.get(f) for f in _RESULT_FLAGS):
             raise ValueError(
                 "`results` asks for nothing to show: name the diagrams, e.g. "
-                "`results: {diagrams: [forces, deflections], ...}`, and/or `reactions: true`"
+                "`results: {diagrams: [forces, deflections], ...}`, and/or `reactions: true` "
+                "or `arrays: true`"
             )
         return data
 
@@ -605,7 +621,13 @@ class Results(_Model):
     @property
     def requested(self) -> bool:
         """True if anything is listed, so the beam is analysed."""
-        return bool(self.diagrams) or self.reactions
+        return bool(self.diagrams) or self.reactions or self.arrays
+
+    @property
+    def quantities(self) -> list[str]:
+        """The results to analyse: the diagrams, then those `arrays` adds."""
+        extra = ARRAY_QUANTITIES if self.arrays else ()
+        return [*self.diagrams, *(q for q in extra if q not in self.diagrams)]
 
 
 # --- Resolved loads ---------------------------------------------------------

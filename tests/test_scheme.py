@@ -124,7 +124,7 @@ COMBOS = {"forces": [{"ULS1": {"D": 1.4}}, {"ULS2": {"D": 1.25}}], "deflections"
 
 
 @pytest.mark.parametrize("results, message", [
-    ({"diagram": ["forces"]}, r"`results` takes diagrams, reactions, engine, combos, units, not `diagram`\. "
+    ({"diagram": ["forces"]}, r"`results` takes diagrams, reactions, arrays, engine, combos, units, not `diagram`\. "
                               r"Did you mean `diagrams`\?"),
     ({"load_combos": ["ULS1"], "diagrams": ["forces"]}, r"not `load_combos`\. Did you mean `combos`\?"),
     ({"forces": True}, r"not `forces`\. `forces` is a diagram: list it under `diagrams`"),

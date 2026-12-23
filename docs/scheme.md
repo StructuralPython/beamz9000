@@ -189,7 +189,8 @@ stiffness (`e` and `i`, or `ei`); see {doc}`analysis`.
 - A load without a `case` is already factored: it has no legend entry, and
   it is left out of load combinations.
 - `results` analyses the beam: list any of `reactions`, `forces`, `shear`,
-  `moment`, `deflection(s)`, `rotation(s)`, `pressure` (on a foundation), `axial`, or write
+  `moment`, `deflection(s)`, `rotation(s)`, `pressure` (on a foundation), `axial`,
+  `arrays` (the values along the beam, for reports), or write
   `{diagrams: [...], engine: pynite}`. See {doc}`analysis`.
 
 (display)=
