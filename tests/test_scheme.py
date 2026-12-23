@@ -128,7 +128,7 @@ COMBOS = {"forces": [{"ULS1": {"D": 1.4}}, {"ULS2": {"D": 1.25}}], "deflections"
                               r"Did you mean `diagrams`\?"),
     ({"load_combos": ["ULS1"], "diagrams": ["forces"]}, r"not `load_combos`\. Did you mean `combos`\?"),
     ({"forces": True}, r"not `forces`\. `forces` is a diagram: list it under `diagrams`"),
-    (["forces", {"combos": ["ULS1"]}], r"a list of names.*or a mapping.*not a list mixing the two"),
+    (["forces", {"combos": ["ULS1"], "engine": "pycba"}], r"a list of names.*or a mapping.*not a list mixing the two"),
     (True, r"`results` is a list of names"),
     (["forcs"], r"unknown result 'forcs'.*Did you mean `forces`\?"),
     (["forces", "ULS1"], r"unknown result 'ULS1'.*use the mapping form: `results: \{diagrams: \[forces\], combos"),

@@ -39,7 +39,7 @@ results: [forces, deflections, reactions]
 | `rotation`, `rotations` | rotation |
 | `pressure` | the soil pressure under a beam on a `foundation` (see below) |
 | `axial`, `axial_force` | axial force, from angled point loads (see below) |
-| `arrays` | nothing more: keeps shear, moment, axial force and deflection at every station in the results, for reports (see {ref}`result-arrays`) |
+| `arrays` | nothing more: keeps shear, moment, axial force and deflection at every station in the results, for reports; `{arrays: 1000}` takes them at 1000 evenly spaced stations (see {ref}`result-arrays`) |
 
 The mapping form also picks the engine:
 

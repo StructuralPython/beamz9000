@@ -61,7 +61,7 @@ from typing import Any, Literal, Optional
 import numpy as np
 
 from beamz9000 import units
-from beamz9000.scheme import COMBO_GROUPS, QUANTITY_GROUP, Beam
+from beamz9000.scheme import ARRAY_QUANTITIES, COMBO_GROUPS, QUANTITY_GROUP, Beam
 
 MEMBER = "beam"
 # The engines' name for the unnamed case of loads without a `case`.
@@ -125,6 +125,10 @@ class AnalysisResult:
     cases: list[Optional[str]]
     reactions: list[Reaction] = field(default_factory=list)
     curves: list[Curve] = field(default_factory=list)
+    array_curves: list[Curve] = field(
+        default_factory=list,
+        metadata={"doc": "With 'array_points', the array quantities at that many evenly spaced stations."},
+    )
     combos: dict[str, list[str]] = field(
         default_factory=dict, metadata={"doc": "Group (forces, deflections) -> combination names analysed."},
     )
@@ -230,7 +234,10 @@ def resolve_engine(engine: Engine = "pycba") -> str:
     return engine
 
 
-def analyze(beam: Beam, quantities: Optional[list[str]] = None, engine: Engine = "pycba") -> AnalysisResult:
+def analyze(
+    beam: Beam, quantities: Optional[list[str]] = None, engine: Engine = "pycba",
+    array_points: Optional[int] = None,
+) -> AnalysisResult:
     """
     Analyses 'beam' for each of its load cases and returns the reactions and
     the curves for 'quantities' (any of shear, moment, deflection, rotation,
@@ -244,6 +251,10 @@ def analyze(beam: Beam, quantities: Optional[list[str]] = None, engine: Engine =
     and are left out without it. Without a stiffness, the beam is analysed
     with EI = 1, which gives the right forces for a prismatic beam on rigid
     supports; a spring with a stiffness then needs a real EI.
+
+    With 'array_points', shear, moment, axial force and deflection (those of
+    them in 'quantities') are also sampled at that many evenly spaced
+    stations, both ends included, in `array_curves`.
     """
     inputs = _Inputs.of(beam)
     _warn_shared_horizontal(inputs, stacklevel=2)
@@ -260,10 +271,16 @@ def analyze(beam: Beam, quantities: Optional[list[str]] = None, engine: Engine =
     model = build_model(beam, engine)
     reactions = _reactions(model, inputs)
     curves = _curves(model, inputs, quantities)
+    array_curves = []
+    if array_points:
+        if array_points < 2:
+            raise ValueError(f"'array_points' is at least 2, not {array_points!r}")
+        even = np.linspace(inputs.nodes[0], inputs.nodes[-1], int(array_points))
+        array_curves = _curves(model, inputs, [q for q in ARRAY_QUANTITIES if q in quantities], even)
     combos = {g: list(c) for g, c in inputs.combos.items() if c}
     envelopes = {name: (tuple(beam.envelope_groups(name)), tuple(names)) for name, names in beam.envelopes.items()}
-    return AnalysisResult(engine=engine, cases=inputs.cases, reactions=reactions, curves=curves, combos=combos,
-                          envelopes=envelopes, model=model)
+    return AnalysisResult(engine=engine, cases=inputs.cases, reactions=reactions, curves=curves,
+                          array_curves=array_curves, combos=combos, envelopes=envelopes, model=model)
 
 
 def build_model(beam: Beam, engine: Engine = "pycba"):
@@ -767,13 +784,15 @@ def _stations(nodes, loads) -> np.ndarray:
     return np.array(sorted(x for x in xs if nodes[0] <= x <= nodes[-1]))
 
 
-def _curves(model, inputs: _Inputs, quantities) -> list[Curve]:
-    """Curves along the beam, from the member view both tools packages share."""
+def _curves(model, inputs: _Inputs, quantities, xs: Optional[np.ndarray] = None) -> list[Curve]:
+    """Curves along the beam, from the member view both tools packages share, at
+    'xs' (default: the analysis stations)."""
     if not quantities:
         return []
     nodes = inputs.nodes
     member = model.members[MEMBER]
-    xs = _stations(nodes, inputs.loads)
+    if xs is None:
+        xs = _stations(nodes, inputs.loads)
     local = xs - nodes[0]
     n = len(xs)
 

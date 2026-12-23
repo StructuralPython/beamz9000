@@ -206,7 +206,22 @@ combinations). Every list has one value per station, so
 ```
 
 The stations are the analysis's own: evenly spaced, with a pair either side of
-each support and point load so the jumps are kept. The values are in the same
+each support and point load so the jumps are kept.
+
+To choose how many points there are, give `arrays` a number. The values are then
+taken at that many evenly spaced stations, from one end of the beam to the
+other:
+
+```yaml
+results: [{arrays: 1000}, forces, deflections]
+```
+
+`x` then steps by the length over 999. The diagrams keep the analysis's own
+stations. Even stations can step over a peak under a point load, so a largest
+value read from the arrays can be a little smaller than the one in `moment.max`.
+The mapping form takes the number too: `results: {diagrams: [forces], arrays: 1000}`.
+
+The values are in the same
 units as the rest of the results and are not rounded. Shear, moment and axial
 force are analysed for `arrays` even when they are not drawn; deflection
 needs the beam's stiffness (`e` and `i`, or `ei`) and is left out without it.
