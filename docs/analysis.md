@@ -39,6 +39,7 @@ results: [forces, deflections, reactions]
 | `rotation`, `rotations` | rotation |
 | `pressure` | the soil pressure under a beam on a `foundation` (see below) |
 | `axial`, `axial_force` | axial force, from angled point loads (see below) |
+| `arrays` | nothing more: keeps shear, moment, axial force and deflection at every station in the results, for reports (see {ref}`result-arrays`) |
 
 The mapping form also picks the engine:
 
@@ -49,8 +50,8 @@ results:
   combos: [ULS1, ULS2]   # optional: only these load combinations
 ```
 
-The mapping takes only `diagrams`, `reactions`, `engine`, `combos` and
-`units`. An unknown key, a misspelt result name, a combination that is not in
+The mapping takes only `diagrams`, `reactions`, `arrays`, `engine`, `combos`
+and `units`. An unknown key, a misspelt result name, a combination that is not in
 `load_combos`, or deflections on a beam without its stiffness is an error that
 names what is accepted.
 

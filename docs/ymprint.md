@@ -179,6 +179,38 @@ The values are in the units the scheme uses, or those its
   for force envelopes `reactions.envelopes.Uplift.min[0].Fy`.
 - `units` is null for a scheme in plain numbers.
 
+(result-arrays)=
+### The values along the beam: `arrays`
+
+List `arrays` under `results` to keep every computed value, not only the
+largest and smallest. It draws nothing more:
+
+```yaml
+results: [forces, reactions, arrays]
+```
+
+The variable then has `arrays`: `x`, the station of each point along the beam
+(in `units.x`), and shear, moment, axial force and deflection, each with one
+list per load combination (or per load case, for a group without
+combinations). Every list has one value per station, so
+`fb.arrays.moment.ULS1[i]` is the moment at `fb.arrays.x[i]`:
+
+```python
+"arrays": {
+  "x": [0.0, 1.26e-05, 0.0527, 0.1054, ...],
+  "shear": {"ULS1": [...], "ULS2": [...], "ULS3": [...]},
+  "moment": {"ULS1": [...], ...},
+  "axial": {"ULS1": [...], ...},
+  "deflection": {"SLS": [...]},
+}
+```
+
+The stations are the analysis's own: evenly spaced, with a pair either side of
+each support and point load so the jumps are kept. The values are in the same
+units as the rest of the results and are not rounded. Shear, moment and axial
+force are analysed for `arrays` even when they are not drawn; deflection
+needs the beam's stiffness (`e` and `i`, or `ei`) and is left out without it.
+
 ### Exporting the results and the model
 
 Everything but `model` is plain numbers, strings, lists and dicts, so the

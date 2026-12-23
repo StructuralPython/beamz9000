@@ -143,3 +143,65 @@ def test_the_model_exports_by_path(tmp_path):
     data = json.loads(exports.dumps(values))
     assert data["model"]["metadata"]["generator"] == "pycba-tools"
     assert data["Fy"] == pytest.approx(108.56)
+
+
+# --- `arrays`: the values along the beam --------------------------------------------
+
+
+def _with_arrays(results):
+    beam = bz.load_scheme(EXAMPLES / "analysis.yaml")["factored_floor_beam"]
+    beam = beam.model_copy(update={"results": type(beam.results).model_validate(results)})
+    return beam, analysis.analyze(beam, beam.results.quantities)
+
+
+def test_arrays_hold_each_quantity_by_combination():
+    beam, result = _with_arrays(["arrays"])
+    d = results_dict(beam, result)
+    arrays = d["arrays"]
+    assert set(arrays) == {"x", "shear", "moment", "axial", "deflection"}
+    n = len(arrays["x"])
+    assert n > 200
+    assert arrays["x"] == sorted(arrays["x"])
+    assert arrays["x"][0] == 0.0 and arrays["x"][-1] == pytest.approx(12.6)  # m, as the scheme
+    for q in ("shear", "moment", "axial"):
+        assert set(arrays[q]) == {"ULS1", "ULS2", "ULS3"}
+        assert all(len(v) == n for v in arrays[q].values())
+    assert set(arrays["deflection"]) == {"SLS"}
+    assert len(arrays["deflection"]["SLS"]) == n
+    # The same values the summary is taken from, in the same units.
+    assert max(arrays["moment"]["ULS2"]) == pytest.approx(d["moment"]["ULS2"]["max"], rel=1e-5)
+    assert min(arrays["deflection"]["SLS"]) == pytest.approx(d["deflection"]["SLS"]["min"], rel=1e-5)
+    i = arrays["moment"]["ULS2"].index(max(arrays["moment"]["ULS2"]))
+    assert arrays["x"][i] == pytest.approx(d["moment"]["ULS2"]["x_max"], rel=1e-5)
+    json.dumps(arrays)
+
+
+def test_arrays_draw_nothing_more():
+    beam, _ = _with_arrays(["arrays"])
+    assert beam.results.diagrams == []
+    assert beam.results.requested
+    assert bz.from_scheme(beam, analyze=True).diagrams == []
+
+
+def test_arrays_with_diagrams_and_the_mapping_form():
+    beam, result = _with_arrays({"diagrams": ["moment", "reactions", "arrays"]})
+    assert beam.results.diagrams == ["moment"] and beam.results.reactions and beam.results.arrays
+    assert beam.results.quantities == ["moment", "shear", "axial", "deflection"]
+    beam, result = _with_arrays({"diagrams": ["forces"], "arrays": True})
+    assert "arrays" in results_dict(beam, result)
+
+
+def test_without_arrays_there_are_none():
+    beam, result = _factored()
+    assert "arrays" not in results_dict(beam, result)
+
+
+def test_arrays_without_combinations_or_stiffness():
+    beam = bz.parse_scheme({"B": {"spans": [4.0], "loads": [{"dist": {"w": 2.0}}], "results": ["arrays"]}})["B"]
+    d = results_dict(beam, analysis.analyze(beam, beam.results.quantities))
+    arrays = d["arrays"]
+    # No stiffness: no deflection. No combinations: each case.
+    assert set(arrays) == {"x", "shear", "moment", "axial"}
+    assert set(arrays["moment"]) == {"uncased"}
+    assert max(arrays["moment"]["uncased"]) == pytest.approx(4.0, rel=1e-3)
+    assert arrays["shear"]["uncased"][0] == pytest.approx(4.0, rel=1e-3)
