@@ -131,9 +131,11 @@ _RESULTS_MAP = {
         },
         "reactions": {"type": "boolean", "description": "Draw each support's reactions under it."},
         "arrays": {
-            "type": "boolean",
+            "if": {"type": "boolean"}, "then": {},
+            "else": {"type": "integer", "minimum": 2},
             "description": "Keep shear, moment, axial force and deflection at each station, for each "
-                           "load combination, in the results (`arrays`, stations as `x`).",
+                           "load combination, in the results (`arrays`, stations as `x`): true for "
+                           "the analysis stations, or a number of evenly spaced points, e.g. 1000.",
         },
         "engine": {"enum": ["pycba", "pynite", "auto"], "default": "pycba"},
         "combos": {

@@ -151,7 +151,7 @@ def test_the_model_exports_by_path(tmp_path):
 def _with_arrays(results):
     beam = bz.load_scheme(EXAMPLES / "analysis.yaml")["factored_floor_beam"]
     beam = beam.model_copy(update={"results": type(beam.results).model_validate(results)})
-    return beam, analysis.analyze(beam, beam.results.quantities)
+    return beam, analysis.analyze(beam, beam.results.quantities, array_points=beam.results.array_points)
 
 
 def test_arrays_hold_each_quantity_by_combination():
@@ -205,3 +205,61 @@ def test_arrays_without_combinations_or_stiffness():
     assert set(arrays["moment"]) == {"uncased"}
     assert max(arrays["moment"]["uncased"]) == pytest.approx(4.0, rel=1e-3)
     assert arrays["shear"]["uncased"][0] == pytest.approx(4.0, rel=1e-3)
+
+
+def test_arrays_with_a_number_of_points():
+    beam, result = _with_arrays([{"arrays": 1000}, "forces", "deflections"])
+    assert beam.results.arrays == 1000 and beam.results.array_points == 1000
+    assert beam.results.diagrams == ["shear", "moment", "deflection"]
+    d = results_dict(beam, result)
+    arrays = d["arrays"]
+    assert len(arrays["x"]) == 1000
+    assert arrays["x"][0] == 0.0 and arrays["x"][-1] == pytest.approx(12.6)
+    steps = [b - a for a, b in zip(arrays["x"], arrays["x"][1:])]
+    assert max(steps) == pytest.approx(min(steps)) == pytest.approx(12.6 / 999)
+    for q in ("shear", "moment", "axial"):
+        assert all(len(v) == 1000 for v in arrays[q].values())
+    assert len(arrays["deflection"]["SLS"]) == 1000
+    # The diagrams keep the analysis stations.
+    assert len(result.curve("moment", "ULS2").x) != 1000
+    # Even stations can step over a peak under a point load: close, not exact.
+    assert max(arrays["moment"]["ULS2"]) == pytest.approx(d["moment"]["ULS2"]["max"], rel=5e-3)
+
+
+def test_arrays_listed_by_name_keep_the_analysis_stations():
+    beam, result = _with_arrays(["arrays", "forces", "deflections"])
+    assert beam.results.arrays is True and beam.results.array_points is None
+    assert len(results_dict(beam, result)["arrays"]["x"]) == len(result.curve("moment", "ULS2").x)
+
+
+@pytest.mark.parametrize("results", [
+    {"arrays": 50},
+    {"diagrams": ["forces", "arrays"], "arrays": 50},
+    [{"arrays": 50}, {"diagrams": ["moment"]}, "shear"],
+])
+def test_arrays_points_in_each_form(results):
+    beam, result = _with_arrays(results)
+    assert beam.results.array_points == 50
+    assert len(results_dict(beam, result)["arrays"]["x"]) == 50
+
+
+@pytest.mark.parametrize("value", [1, 0, -5, 2.5, "many"])
+def test_arrays_points_must_be_a_count(value):
+    with pytest.raises(ValueError, match="number of evenly spaced points"):
+        type(bz.parse_scheme({"B": {"spans": [4.0]}})["B"].results).model_validate({"arrays": value})
+
+
+def test_names_and_mappings_mix_in_the_list():
+    r = type(bz.parse_scheme({"B": {"spans": [4.0]}})["B"].results).model_validate(
+        ["forces", {"combos": ["ULS1"]}, {"diagrams": ["deflection"]}, "reactions"])
+    assert r.diagrams == ["deflection", "shear", "moment"] and r.reactions and r.combos == ["ULS1"]
+
+
+def test_arrays_points_through_from_scheme():
+    beam = bz.parse_scheme({"B": {"spans": [4.0], "loads": [{"dist": {"w": 2.0}}],
+                                  "results": [{"arrays": 11}, "forces"]}})["B"]
+    from beamz9000.spec import analyze_beam
+    result, _ = analyze_beam(beam)
+    arrays = results_dict(beam, result)["arrays"]
+    assert arrays["x"] == pytest.approx([0.4 * i for i in range(11)])
+    assert arrays["moment"]["uncased"][5] == pytest.approx(4.0, rel=1e-6)

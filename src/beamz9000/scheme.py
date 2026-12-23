@@ -44,6 +44,8 @@ from pydantic import (
     BeforeValidator,
     ConfigDict,
     Field,
+    StrictBool,
+    StrictInt,
     field_validator,
     model_validator,
 )
@@ -467,6 +469,8 @@ _RESULT_NAMES = {
 
 # The results `arrays` holds, each analysed whether or not it is drawn.
 ARRAY_QUANTITIES = ("shear", "moment", "axial", "deflection")
+# The fewest stations `arrays: <n>` may ask for: both ends of the beam.
+MIN_ARRAY_POINTS = 2
 # The names that set a flag of `Results` rather than naming diagrams.
 _RESULT_FLAGS = ("reactions", "arrays")
 
@@ -481,9 +485,9 @@ def _did_you_mean(word: Any, choices) -> str:
 
 
 _RESULTS_FORMS = (
-    "`results` is a list of names, e.g. `results: [forces, deflections, reactions]`, or a "
-    "mapping, e.g. `results: {diagrams: [forces, deflections], reactions: true, combos: [ULS1], "
-    "units: {force: kN}}`"
+    "`results` is a list of names, e.g. `results: [forces, deflections, reactions]` or "
+    "`results: [{arrays: 1000}, forces]`, or a mapping, e.g. `results: {diagrams: [forces, "
+    "deflections], reactions: true, combos: [ULS1], units: {force: kN}}`"
 )
 
 
@@ -522,10 +526,12 @@ class Results(_Model):
         "`foundation`).",
     )
     reactions: bool = Field(False, description="Draw each support's reactions under it.")
-    arrays: bool = Field(
+    arrays: Union[StrictBool, StrictInt] = Field(
         False, description="Keep the values of shear, moment, axial force and deflection at each "
         "station along the beam, for each load combination, in the results (`arrays`, with the "
-        "stations as `x`). Nothing more is drawn.",
+        "stations as `x`). `true` keeps the analysis stations (evenly spaced, plus a pair either "
+        "side of each support and point load); a number of points, e.g. `arrays: 1000`, keeps "
+        "that many evenly spaced stations, both ends included. Nothing more is drawn.",
     )
     engine: Literal["pycba", "pynite", "auto"] = Field(
         "pycba", description="Analysis engine: pycba (the default, through pycba-tools), pynite "
@@ -561,6 +567,22 @@ class Results(_Model):
             out[key] = unit.strip()
         return out
 
+    @field_validator("arrays", mode="before")
+    @classmethod
+    def _check_arrays(cls, value):
+        if value is None:
+            return False
+        if isinstance(value, bool):
+            return value
+        if isinstance(value, float) and value.is_integer():
+            value = int(value)
+        if not isinstance(value, int) or value < MIN_ARRAY_POINTS:
+            raise ValueError(
+                "`arrays` is true (the analysis stations) or a number of evenly spaced points, at "
+                f"least {MIN_ARRAY_POINTS}, e.g. `arrays: 1000`; not {value!r}"
+            )
+        return value
+
     @model_validator(mode="before")
     @classmethod
     def _merge_items(cls, data):
@@ -573,8 +595,17 @@ class Results(_Model):
         if isinstance(data, list):
             if all(isinstance(item, str) for item in data):
                 data = {"diagrams": data}
-            elif all(isinstance(item, dict) and len(item) == 1 for item in data):
-                data = _single_key_items(data, "results")
+            elif all(isinstance(item, str) or (isinstance(item, dict) and len(item) == 1) for item in data):
+                # Names and `name: value` items, e.g. `[{arrays: 1000}, forces, deflections]`:
+                # the names are diagrams (or flags), listed after any `diagrams:` item.
+                names = [item for item in data if isinstance(item, str)]
+                data = _single_key_items([item for item in data if isinstance(item, dict)], "results")
+                if names:
+                    listed = data.get("diagrams", [])
+                    listed = [listed] if isinstance(listed, str) else listed
+                    if not isinstance(listed, list):
+                        raise ValueError(f"`diagrams` is a list of names, not {listed!r}")
+                    data = {**data, "diagrams": [*listed, *names]}
             else:
                 raise ValueError(f"{_RESULTS_FORMS}, not a list mixing the two: {data!r}")
         if not isinstance(data, dict):
@@ -596,8 +627,9 @@ class Results(_Model):
                     listed = [n for n in names if isinstance(n, str) and n.strip().lower() == flag]
                     if listed:
                         names = [n for n in names if n not in listed]
-                        data = {**data, "diagrams": names, flag: True}
-        if data and not data.get("diagrams") and not any(data.get(f) for f in _RESULT_FLAGS):
+                        # A value given too (`arrays: 1000`) is kept.
+                        data = {**data, "diagrams": names, flag: data.get(flag) or True}
+        if data and not data.get("diagrams") and not any(data.get(f) is not None and data.get(f) is not False for f in _RESULT_FLAGS):
             raise ValueError(
                 "`results` asks for nothing to show: name the diagrams, e.g. "
                 "`results: {diagrams: [forces, deflections], ...}`, and/or `reactions: true` "
@@ -621,7 +653,12 @@ class Results(_Model):
     @property
     def requested(self) -> bool:
         """True if anything is listed, so the beam is analysed."""
-        return bool(self.diagrams) or self.reactions or self.arrays
+        return bool(self.diagrams) or self.reactions or bool(self.arrays)
+
+    @property
+    def array_points(self) -> Optional[int]:
+        """The number of evenly spaced stations `arrays` asks for; None for the analysis stations."""
+        return None if isinstance(self.arrays, bool) else self.arrays
 
     @property
     def quantities(self) -> list[str]:

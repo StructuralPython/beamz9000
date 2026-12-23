@@ -43,7 +43,8 @@ variables under the beam's name)::
   is under that result's `envelopes`, by name.
 - With `arrays` listed under `results`, `arrays` holds the values of shear,
   moment, axial force and deflection at every station the beam was analysed
-  at, one list per load combination (each load case, for a group without
+  at (or, with `arrays: <n>`, e.g. `results: [{arrays: 1000}, forces]`, at n
+  evenly spaced stations, both ends included), one list per load combination (each load case, for a group without
   combinations), in the same units as the rest. `arrays.x` is the station of
   each value, so `arrays.moment.ULS1[i]` is the moment at `arrays.x[i]`. The
   values are as computed, not rounded. Deflection needs the beam's stiffness
@@ -148,7 +149,8 @@ def _arrays(result: AnalysisResult, value, x) -> dict:
     """The `arrays` of a result: the stations and each array quantity's values, by combination."""
     from beamz9000.scheme import ARRAY_QUANTITIES
 
-    curves = [c for c in result.curves if c.quantity in ARRAY_QUANTITIES]
+    # `arrays: <n>`: the evenly spaced stations; `arrays: true`: the analysis stations.
+    curves = result.array_curves or [c for c in result.curves if c.quantity in ARRAY_QUANTITIES]
     out: dict = {"x": [x(v, tidy=False) for v in curves[0].x] if curves else []}
     for q in ARRAY_QUANTITIES:
         by_case = {_key(c.case): [value(v, q) for v in c.y] for c in curves if c.quantity == q}

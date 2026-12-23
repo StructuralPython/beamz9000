@@ -266,7 +266,9 @@ def analyze_beam(beam: Beam, stacklevel: int = 2):
     from beamz9000 import analysis
 
     try:
-        return analysis.analyze(beam, beam.results.quantities, beam.results.engine), []
+        return analysis.analyze(
+            beam, beam.results.quantities, beam.results.engine, array_points=beam.results.array_points,
+        ), []
     except ImportError as err:
         warnings.warn(f"{err}; drawing the beam without results", stacklevel=stacklevel + 1)
         return None, engine_notice(beam.results.engine)

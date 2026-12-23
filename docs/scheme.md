@@ -190,7 +190,7 @@ stiffness (`e` and `i`, or `ei`); see {doc}`analysis`.
   it is left out of load combinations.
 - `results` analyses the beam: list any of `reactions`, `forces`, `shear`,
   `moment`, `deflection(s)`, `rotation(s)`, `pressure` (on a foundation), `axial`,
-  `arrays` (the values along the beam, for reports), or write
+  `arrays` (the values along the beam, for reports; `{arrays: 1000}` for 1000 points), or write
   `{diagrams: [...], engine: pynite}`. See {doc}`analysis`.
 
 (display)=
