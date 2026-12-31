@@ -7,6 +7,7 @@ a renderer (matplotlib, SVG).
 
     import beamz9000 as bz
     bz.draw("examples/beam_scheme.yaml", "B1.png")
+    r = bz.analyze("examples/analysis.yaml", "floor_beam")   # its BeamResults
 """
 
 from __future__ import annotations
@@ -18,10 +19,11 @@ from beamz9000.diagram import DARK_BACKGROUND, Layout, as_spec, beam_diagram
 from beamz9000.drawing import Drawing
 from beamz9000.graphics.elements import Group, Shape, Text
 from beamz9000.render import MatplotlibRenderer, SVGRenderer
+from beamz9000.results import BeamResults, ResultNode, analyze
 from beamz9000.scheme import Beam, Scheme, load_scheme, parse_beam, parse_scheme
 from beamz9000.spec import BeamSpec, from_scheme
 
-__version__ = "0.16.0"  # flit builds the package with this version; bump it for a release.
+__version__ = "0.17.0"  # flit builds the package with this version; bump it for a release.
 
 
 def draw(obj, path: Optional[Union[str, pathlib.Path]] = None, layout: Optional[Layout] = None,
@@ -74,6 +76,6 @@ def draw(obj, path: Optional[Union[str, pathlib.Path]] = None, layout: Optional[
 
 
 __all__ = [
-    "Beam", "BeamSpec", "Drawing", "Group", "Layout", "MatplotlibRenderer", "SVGRenderer", "Scheme",
-    "Shape", "Text", "as_spec", "beam_diagram", "draw", "from_scheme", "load_scheme", "parse_beam", "parse_scheme",
+    "Beam", "BeamResults", "BeamSpec", "Drawing", "Group", "Layout", "MatplotlibRenderer", "SVGRenderer", "Scheme",
+    "ResultNode", "Shape", "Text", "analyze", "as_spec", "beam_diagram", "draw", "from_scheme", "load_scheme", "parse_beam", "parse_scheme",
 ]

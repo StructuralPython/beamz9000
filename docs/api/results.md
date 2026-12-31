@@ -2,5 +2,5 @@
 
 ```{eval-rst}
 .. automodule:: beamz9000.results
-   :members: results_dict
+   :members: analyze, BeamResults, ResultNode, results_dict
 ```

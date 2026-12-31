@@ -2,6 +2,7 @@
 
 ```{eval-rst}
 .. autofunction:: beamz9000.draw
+.. autofunction:: beamz9000.analyze
 .. autoclass:: beamz9000.drawing.Drawing
    :members: save, show, svg
 ```
@@ -17,4 +18,5 @@ The package also re-exports {func}`~beamz9000.scheme.load_scheme`,
 {class}`~beamz9000.graphics.elements.Text` and
 {class}`~beamz9000.graphics.elements.Group` elements, and both renderers.
 
-Analysis lives in {mod}`beamz9000.analysis`.
+`bz.analyze` and {class}`~beamz9000.results.BeamResults` are in
+{mod}`beamz9000.results`; the lower-level analysis lives in {mod}`beamz9000.analysis`.

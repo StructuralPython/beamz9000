@@ -164,9 +164,10 @@ def test_arrays_hold_each_quantity_by_combination():
     assert arrays["x"] == sorted(arrays["x"])
     assert arrays["x"][0] == 0.0 and arrays["x"][-1] == pytest.approx(12.6)  # m, as the scheme
     for q in ("shear", "moment", "axial"):
-        assert set(arrays[q]) == {"ULS1", "ULS2", "ULS3"}
-        assert all(len(v) == n for v in arrays[q].values())
-    assert set(arrays["deflection"]) == {"SLS"}
+        assert set(arrays[q]) == {"ULS1", "ULS2", "ULS3", "envelope"}
+        assert all(len(arrays[q][c]) == n for c in ("ULS1", "ULS2", "ULS3"))
+        assert len(arrays[q]["envelope"]["max"]) == len(arrays[q]["envelope"]["min"]) == n
+    assert set(arrays["deflection"]) == {"SLS", "envelope"}
     assert len(arrays["deflection"]["SLS"]) == n
     # The same values the summary is taken from, in the same units.
     assert max(arrays["moment"]["ULS2"]) == pytest.approx(d["moment"]["ULS2"]["max"], rel=1e-5)
@@ -218,7 +219,8 @@ def test_arrays_with_a_number_of_points():
     steps = [b - a for a, b in zip(arrays["x"], arrays["x"][1:])]
     assert max(steps) == pytest.approx(min(steps)) == pytest.approx(12.6 / 999)
     for q in ("shear", "moment", "axial"):
-        assert all(len(v) == 1000 for v in arrays[q].values())
+        assert all(len(arrays[q][c]) == 1000 for c in ("ULS1", "ULS2", "ULS3"))
+        assert len(arrays[q]["envelope"]["max"]) == 1000
     assert len(arrays["deflection"]["SLS"]) == 1000
     # The diagrams keep the analysis stations.
     assert len(result.curve("moment", "ULS2").x) != 1000

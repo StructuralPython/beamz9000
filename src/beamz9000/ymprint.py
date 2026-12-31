@@ -46,7 +46,7 @@ from beamz9000.diagram import Layout, beam_diagram
 from beamz9000.diagram.layout import DARK_BACKGROUND
 from beamz9000.json_schema import beam_schema
 from beamz9000.render.reportlab import ReportLabRenderer
-from beamz9000.results import results_dict
+from beamz9000.results import BeamResults
 from beamz9000.scheme import Beam, Scheme, load_scheme, parse_scheme
 from beamz9000.spec import BeamSpec, analyze_beam, from_scheme
 
@@ -351,7 +351,7 @@ def beam_block(block_key: str, block_value: Any, context: dict) -> list:
             beam, name=name, analyze=result is not None or bool(notice), result=result,
             notice=notice)
         if result is not None and "vars" in context:
-            context["vars"][block.namespace or name] = results_dict(beam, result)
+            context["vars"][block.namespace or name] = BeamResults(beam, result).to_dict()
         legend = {}
         if block.legend == "none":
             legend = {"legend": False}

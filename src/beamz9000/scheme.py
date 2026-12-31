@@ -528,8 +528,8 @@ class Results(_Model):
     reactions: bool = Field(False, description="Draw each support's reactions under it.")
     arrays: Union[StrictBool, StrictInt] = Field(
         False, description="Keep the values of shear, moment, axial force and deflection at each "
-        "station along the beam, for each load combination, in the results (`arrays`, with the "
-        "stations as `x`). `true` keeps the analysis stations (evenly spaced, plus a pair either "
+        "station along the beam, for each load combination and their envelopes, in the results "
+        "(`arrays`, with the stations as `x`). `true` keeps the analysis stations (evenly spaced, plus a pair either "
         "side of each support and point load); a number of points, e.g. `arrays: 1000`, keeps "
         "that many evenly spaced stations, both ends included. Nothing more is drawn.",
     )
@@ -983,6 +983,20 @@ class Beam(_Model):
         """The combination groups (forces, deflections) holding every combination of envelope 'name'."""
         combos = self.envelopes[name]
         return [g for g in COMBO_GROUPS if all(c in self.load_combos.group(g) for c in combos)]
+
+    def analyze(self, **results) -> "BeamResults":
+        """
+        Analyses the beam as its `results:` ask, as the ymprint `_beam` block
+        does, and returns its BeamResults: the block's variable, read by
+        attribute or key, with numpy arrays (see `beamz9000.results`). Each
+        keyword sets the `results:` key of the same name for this analysis::
+
+            r = beam.analyze(arrays=1000)
+            r.arrays.moment.envelope.max
+        """
+        from beamz9000.results import analyze
+
+        return analyze(self, **results)
 
     def envelopes_for(self, quantity: str) -> dict[str, list[str]]:
         """The named envelopes that apply to a result (shear, moment, reactions, deflection, ...)."""
