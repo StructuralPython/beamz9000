@@ -1,7 +1,10 @@
 """
-A beam's analysis results as a plain dict, in the units its scheme uses, for
-reports and templates (the ymprint `_beam` block puts it in the document's
-variables under the beam's name)::
+A beam's analysis results, in the units its scheme uses, the same in Python
+and in a ymprint document. In Python, `beam.analyze()` (or `bz.analyze`)
+returns a BeamResults, read by attribute or by key, with numpy arrays; the
+`_beam` block puts its `to_dict()`, plain dicts and lists, in the document's
+variables under the beam's name. Either way the paths are the same, so
+`$b1.arrays.moment.ULS1` in a document is `r.arrays.moment.ULS1` in Python::
 
     {
       "engine": "pycba",
@@ -19,7 +22,9 @@ variables under the beam's name)::
       "arrays": {                                           # with `arrays` in `results`
         "x": [0.0, 0.025, ...],                             # the stations, in units.x
         "shear": {"ULS1": [21.6, 21.5, ...], "ULS2": [...]},  # one value per station
-        "moment": {...}, "axial": {...}, "deflection": {"SLS": [...]},
+        "moment": {"ULS1": [...], ..., "envelope": {"max": [...], "min": [...]},
+                   "envelopes": {"Pattern": {"max": [...], "min": [...]}}},
+        "axial": {...}, "deflection": {"SLS": [...], "envelope": {...}},
       },
       "model": <the analysed CBAModel or FEModel3D>
     }
@@ -48,13 +53,22 @@ variables under the beam's name)::
   combinations), in the same units as the rest. `arrays.x` is the station of
   each value, so `arrays.moment.ULS1[i]` is the moment at `arrays.x[i]`. The
   values are as computed, not rounded. Deflection needs the beam's stiffness
-  and is left out without it.
-- Everything but `model` is plain numbers, strings, lists and dicts.
+  and is left out without it. Like the other results, each quantity with
+  combinations has their `envelope`, and each named envelope that applies is
+  under `envelopes`: the max and min at each station.
+- In the block's variable (and `to_dict()`), everything but `model` is plain
+  numbers, strings, lists and dicts. In a BeamResults, the arrays are numpy
+  arrays, so `r.arrays.x[r.arrays.moment.ULS1.argmax()]` is where the
+  moment is largest.
 """
 
 from __future__ import annotations
 
+import pathlib
+from collections.abc import Mapping
 from typing import Optional
+
+import numpy as np
 
 from beamz9000 import units
 from beamz9000.analysis import AnalysisResult
@@ -66,6 +80,165 @@ QUANTITIES = ("shear", "moment", "deflection", "rotation", "pressure", "axial")
 
 def results_dict(beam: Beam, result: AnalysisResult) -> dict:
     """Returns 'result', the analysis of 'beam', as a plain dict in the scheme's units (see the module)."""
+    return BeamResults(beam, result).to_dict()
+
+
+def analyze(obj, beam_id: Optional[str] = None, **results) -> "BeamResults":
+    """
+    Analyses a beam as its `results:` ask, as the ymprint `_beam` block does,
+    and returns its BeamResults. 'obj' is a scheme Beam, one beam's mapping
+    (see `parse_beam`), a Scheme or its mapping, or a path to a scheme file; a
+    scheme with several beams needs 'beam_id'.
+
+    Each keyword sets the `results:` key of the same name for this analysis,
+    over the scheme's own::
+
+        r = bz.analyze("beams.yaml", "B1", arrays=1000, units={"force": "kip"})
+        r.arrays.moment["ULS1"]          # a numpy array, in kip·ft
+
+    Without an analysis engine installed, raises ImportError naming the
+    extra to install.
+    """
+    from beamz9000 import analysis
+
+    beam = _as_beam(obj, beam_id)
+    if results:
+        beam = _with_results(beam, results)
+    raw = analysis.analyze(beam, beam.results.quantities, beam.results.engine,
+                           array_points=beam.results.array_points)
+    return BeamResults(beam, raw)
+
+
+class ResultNode(Mapping):
+    """
+    A read-only branch of a beam's results, read by key or by attribute:
+    `node["moment"]["ULS1"]["max"]` is `node.moment.ULS1.max`. Names that
+    aren't Python identifiers (e.g. a combination `1.4D`) are read by key.
+    """
+
+    __slots__ = ("_data",)
+
+    def __init__(self, data: dict):
+        object.__setattr__(self, "_data", data)
+
+    def __getitem__(self, key):
+        return _wrap(self._data[key])
+
+    def __iter__(self):
+        return iter(self._data)
+
+    def __len__(self) -> int:
+        return len(self._data)
+
+    def __getattr__(self, name: str):
+        if name.startswith("_"):
+            raise AttributeError(name)
+        try:
+            return self[name]
+        except KeyError:
+            raise AttributeError(
+                f"no result {name!r} here; there are {', '.join(map(str, self._data)) or 'none'}"
+            ) from None
+
+    def __setattr__(self, name, value):
+        raise AttributeError("results are read-only")
+
+    def __dir__(self):
+        return sorted({*super().__dir__(), *(k for k in self._data if isinstance(k, str) and k.isidentifier())})
+
+    def __repr__(self) -> str:
+        return f"{type(self).__name__}({', '.join(map(str, self._data))})"
+
+    def to_dict(self) -> dict:
+        """This branch as plain dicts, lists and floats (numpy arrays as lists)."""
+        return _plain(self._data)
+
+
+class BeamResults(ResultNode):
+    """
+    A beam's analysis results, with the same paths as the `_beam` block's
+    variable (see the module), read by attribute or by key::
+
+        r = beam.analyze()                # or bz.analyze(beam)
+        r.moment.ULS1.max                 # in the scheme's units
+        r.reactions.max[0].Fy
+        r.arrays.moment.ULS1              # numpy arrays along the beam, at r.arrays.x
+        r.arrays.moment.envelope.max
+
+    `to_dict()` is exactly the block's variable: plain numbers, lists and
+    dicts, but for `model`. `raw` is the AnalysisResult it was made from, in
+    SI units, and `beam` the scheme Beam.
+    """
+
+    __slots__ = ("beam", "raw")
+
+    def __init__(self, beam: Beam, result: AnalysisResult):
+        super().__init__(_build(beam, result))
+        object.__setattr__(self, "beam", beam)
+        object.__setattr__(self, "raw", result)
+
+    def __repr__(self) -> str:
+        d = self._data
+        return f"BeamResults(engine={d['engine']!r}, cases={d['cases']!r}, combos={d['combos']!r})"
+
+
+def _wrap(value):
+    if isinstance(value, dict):
+        return ResultNode(value)
+    if isinstance(value, list):
+        return [_wrap(v) for v in value]
+    return value
+
+
+def _plain(value):
+    if isinstance(value, np.ndarray):
+        return value.tolist()
+    if isinstance(value, dict):
+        return {k: _plain(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_plain(v) for v in value]
+    return value
+
+
+def _as_beam(obj, beam_id: Optional[str]) -> Beam:
+    from beamz9000.scheme import Scheme, is_beam_data, load_scheme, parse_beam, parse_scheme
+
+    if is_beam_data(obj):
+        obj = parse_beam(obj)
+    if isinstance(obj, Beam):
+        return obj
+    if isinstance(obj, (str, pathlib.Path)):
+        obj = load_scheme(obj)
+    if isinstance(obj, dict):
+        obj = parse_scheme(obj)
+    if isinstance(obj, Scheme):
+        if beam_id is None:
+            if len(obj.beams) != 1:
+                raise ValueError(f"the scheme has {len(obj.beams)} beams; name one with beam_id")
+            beam_id = next(iter(obj.beams))
+        return obj[beam_id]
+    raise TypeError(f"cannot analyse a {type(obj).__name__}")
+
+
+def _with_results(beam: Beam, overrides: dict) -> Beam:
+    """'beam' with its `results:` keys set by 'overrides'."""
+    from beamz9000.scheme import Results
+
+    merged = {**beam.results.model_dump(), **overrides}
+    # `results` must ask for something; analysing for reactions alone is fine here.
+    asks = bool(merged.get("diagrams")) or any(
+        merged.get(k) not in (None, False) for k in ("reactions", "arrays"))
+    if asks:
+        results = Results.model_validate(merged)
+    else:
+        results = Results.model_validate({**merged, "reactions": True}).model_copy(update={"reactions": False})
+    beam = beam.model_copy(update={"results": results})
+    beam._check_result_combos()
+    return beam
+
+
+def _build(beam: Beam, result: AnalysisResult) -> dict:
+    """The results of 'beam' (see the module), with the arrays as numpy arrays."""
     from beamz9000.spec import _diagram_units, _result_units
 
     shown = _result_units(beam)
@@ -146,16 +319,45 @@ def results_dict(beam: Beam, result: AnalysisResult) -> dict:
 
 
 def _arrays(result: AnalysisResult, value, x) -> dict:
-    """The `arrays` of a result: the stations and each array quantity's values, by combination."""
+    """
+    The `arrays` of a result: the stations and each array quantity's values,
+    by combination, with the `envelope` of its group's combinations and its
+    named `envelopes` (each a max and a min at every station), as numpy arrays.
+    """
     from beamz9000.scheme import ARRAY_QUANTITIES
 
     # `arrays: <n>`: the evenly spaced stations; `arrays: true`: the analysis stations.
     curves = result.array_curves or [c for c in result.curves if c.quantity in ARRAY_QUANTITIES]
-    out: dict = {"x": [x(v, tidy=False) for v in curves[0].x] if curves else []}
+    out: dict = {"x": _frozen([x(v, tidy=False) for v in curves[0].x] if curves else [])}
     for q in ARRAY_QUANTITIES:
-        by_case = {_key(c.case): [value(v, q) for v in c.y] for c in curves if c.quantity == q}
-        if by_case:
-            out[q] = by_case
+        entry: dict = {_key(c.case): _frozen([value(v, q) for v in c.y])
+                       for c in curves if c.quantity == q}
+        if not entry:
+            continue
+        envelope = _array_envelope(entry, result.combos_for(q))
+        if envelope is not None:
+            entry["envelope"] = envelope
+        for name, combos in result.named_envelopes(q).items():
+            env = _array_envelope(entry, combos)
+            if env is not None:
+                entry.setdefault("envelopes", {})[name] = env
+        out[q] = entry
+    return out
+
+
+def _array_envelope(by_case: dict, combos) -> Optional[dict]:
+    """The max and min, at each station, over the arrays of 'combos'; None without any."""
+    ys = [by_case[c] for c in combos if isinstance(by_case.get(c), np.ndarray)]
+    if not ys:
+        return None
+    stacked = np.vstack(ys)
+    return {"max": _frozen(stacked.max(axis=0)), "min": _frozen(stacked.min(axis=0))}
+
+
+def _frozen(values) -> np.ndarray:
+    """'values' as a read-only float array, so a result can't be changed by accident."""
+    out = np.array(values, dtype=float)
+    out.flags.writeable = False
     return out
 
 

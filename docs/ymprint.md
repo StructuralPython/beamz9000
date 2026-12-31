@@ -201,9 +201,22 @@ combinations). Every list has one value per station, so
   "shear": {"ULS1": [...], "ULS2": [...], "ULS3": [...]},
   "moment": {"ULS1": [...], ...},
   "axial": {"ULS1": [...], ...},
-  "deflection": {"SLS": [...]},
+  "deflection": {"SLS": [...], "envelope": {...}},
 }
 ```
+
+Like the other results, a quantity with load combinations also has their
+`envelope`, the largest and smallest value at each station, and each named
+envelope that applies is under `envelopes`:
+
+```python
+"moment": {"ULS1": [...], "ULS2": [...], "ULS3": [...],
+           "envelope": {"max": [...], "min": [...]},
+           "envelopes": {"Pattern": {"max": [...], "min": [...]}}}
+```
+
+`fb.arrays.moment.envelope.max[i]` is the largest factored moment at
+`fb.arrays.x[i]`.
 
 The stations are the analysis's own: evenly spaced, with a pair either side of
 each support and point load so the jumps are kept.
@@ -256,8 +269,8 @@ _export:
   Fy_max_B: $fb.reactions.max[1].Fy
 ```
 
-The results come from {func}`beamz9000.results.results_dict`, which can be
-used outside ymprint with {func}`beamz9000.analysis.analyze`.
+In Python, `beam.analyze()` gives the same results with the same paths, as a
+{class}`~beamz9000.results.BeamResults` (see {ref}`python-results`).
 
 ## In your own application
 

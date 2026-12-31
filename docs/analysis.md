@@ -253,10 +253,56 @@ in radians, and the `x` positions in the {ref}`results variable
 <ymprint-results>` follow the span unit. A beam in plain numbers takes no
 `units`: its results are in its own units.
 
+(python-results)=
+## Results in Python
+
+`beam.analyze()`, or `bz.analyze(...)` with anything `bz.draw` takes, analyses a
+beam as its `results:` ask, just as the `_beam` block does, and returns a
+{class}`~beamz9000.results.BeamResults`. It has the same paths as the block's
+{ref}`results variable <ymprint-results>`, in the same units, read by
+attribute or by key:
+
+```python
+import beamz9000 as bz
+
+r = bz.analyze("analysis.yaml", "factored_floor_beam", arrays=1000)
+# or: beam = bz.load_scheme("analysis.yaml")["factored_floor_beam"]; r = beam.analyze(arrays=1000)
+
+r.units.moment                           # 'kN·m'
+r.moment.ULS2.max                        # the largest ULS2 moment, kN·m
+r.reactions.max[1].Fy                    # the second support's largest Fy, kN
+r["reactions"]["by_node"][0]["D"]["Fy"]  # the same paths by key
+
+x = r.arrays.x                           # numpy arrays
+m = r.arrays.moment.envelope.max
+x[m.argmax()]                            # where the factored moment is largest, m
+```
+
+A path in a document reads the same in Python:
+
+| In a document | In Python |
+|---|---|
+| `{{ fb.moment.ULS2.max }}` | `r.moment.ULS2.max` |
+| `{{ fb.reactions.max[1].Fy }}` | `r.reactions.max[1].Fy` |
+| `$fb.arrays.moment.ULS1` (a list) | `r.arrays.moment.ULS1` (a numpy array) |
+| `fb.arrays.deflection.envelope.min` | `r.arrays.deflection.envelope.min` |
+
+Each keyword sets the `results:` key of the same name for this analysis, over
+the scheme's own: `arrays`, `diagrams`, `units`, `combos`, `engine` and
+`reactions`, e.g. `beam.analyze(arrays=True, units={"force": "kip"})`. A beam
+without `results` is analysed for its reactions. A name that isn't a Python
+identifier, such as a combination `1.4D`, is read by key:
+`r.moment["1.4D"].max`.
+
+`r.to_dict()` is exactly the block's variable (plain lists for the arrays, for
+exporting); `r.raw` is the {class}`~beamz9000.analysis.AnalysisResult` it was
+made from, in SI units, and `r.model` the analysed engine model.
+
 ## Using the analysis directly
 
-{func}`beamz9000.analysis.analyze` returns the reactions and the curves as
-plain floats in SI base units:
+{func}`beamz9000.analysis.analyze` is the lower-level analysis: it takes the
+quantities and engine as arguments, ignoring `results:`, and returns the
+reactions and the curves as plain floats in SI base units:
 
 ```python
 import beamz9000 as bz
